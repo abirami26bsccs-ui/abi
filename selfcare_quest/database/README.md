@@ -7,8 +7,12 @@ client (`../mobile/`) and Express application code (`../backend/`).
 
 ```text
 database/
-├── migrations/   # Ordered, forward-only SQL migrations (e.g., 001_initial_schema.sql)
-└── seeds/        # Optional local/development seed scripts
+├── migrations/   # Ordered, forward-only PostgreSQL migrations
+├── seeds/        # Optional local/development seed scripts (PostgreSQL)
+└── sqlite/       # SQLite schema, versioned pure-DDL migrations & runner
+    ├── migrations/
+    ├── migrate.js
+    └── README.md
 ```
 
 ## Running migrations
