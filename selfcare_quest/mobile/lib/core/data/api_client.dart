@@ -11,20 +11,24 @@ class ApiClient {
     required this.baseUrl,
     required this.sessionStore,
     this.timeout = const Duration(seconds: 15),
+    this.onSessionExpired,
     HttpClient Function()? httpClientFactory,
   }) : _httpClientFactory = httpClientFactory ?? HttpClient.new;
 
   final String baseUrl;
   final SessionStore sessionStore;
   final Duration timeout;
+  final void Function()? onSessionExpired;
   final HttpClient Function() _httpClientFactory;
+
+  Future<bool>? _refreshInFlight;
 
   Future<dynamic> get(
     String path, {
     Map<String, String>? queryParameters,
     bool authenticated = true,
   }) {
-    return _requestJson(
+    return _requestWithRefresh(
       'GET',
       path,
       queryParameters: queryParameters,
@@ -37,7 +41,7 @@ class ApiClient {
     Object? body,
     bool authenticated = true,
   }) {
-    return _requestJson(
+    return _requestWithRefresh(
       'POST',
       path,
       body: body,
@@ -50,7 +54,7 @@ class ApiClient {
     Object? body,
     bool authenticated = true,
   }) {
-    return _requestJson(
+    return _requestWithRefresh(
       'PATCH',
       path,
       body: body,
@@ -62,12 +66,13 @@ class ApiClient {
     String path, {
     bool authenticated = true,
   }) async {
-    await _requestJson('DELETE', path, authenticated: authenticated);
+    await _requestWithRefresh('DELETE', path, authenticated: authenticated);
   }
 
   Future<Uint8List> getBytes(
     String pathOrAbsolute, {
     bool authenticated = true,
+    bool allowRefresh = true,
   }) async {
     final uri = _resolveUri(pathOrAbsolute, null);
     final client = _httpClientFactory();
@@ -81,8 +86,23 @@ class ApiClient {
       }
       final response = await request.close().timeout(timeout);
       final bytes = await _readResponseBytes(response);
+      if (response.statusCode == HttpStatus.unauthorized &&
+          authenticated &&
+          allowRefresh) {
+        final refreshed = await refreshAccessToken();
+        if (refreshed) {
+          return getBytes(
+            pathOrAbsolute,
+            authenticated: true,
+            allowRefresh: false,
+          );
+        }
+      }
       if (response.statusCode >= 400) {
-        throw _parseError(response.statusCode, utf8.decode(bytes, allowMalformed: true));
+        throw _parseError(
+          response.statusCode,
+          utf8.decode(bytes, allowMalformed: true),
+        );
       }
       return bytes;
     } on TimeoutException {
@@ -99,6 +119,85 @@ class ApiClient {
       );
     } finally {
       client.close(force: true);
+    }
+  }
+
+  /// Single-flight token refresh so concurrent 401 responses rotate once.
+  Future<bool> refreshAccessToken() {
+    final existing = _refreshInFlight;
+    if (existing != null) return existing;
+
+    final future = _performRefresh().whenComplete(() {
+      _refreshInFlight = null;
+    });
+    _refreshInFlight = future;
+    return future;
+  }
+
+  Future<bool> _performRefresh() async {
+    final refreshToken = await sessionStore.readRefreshToken();
+    if (refreshToken == null || refreshToken.isEmpty) {
+      await sessionStore.clearTokens();
+      onSessionExpired?.call();
+      return false;
+    }
+
+    try {
+      final data = await _requestJson(
+        'POST',
+        '/auth/refresh',
+        body: {'refreshToken': refreshToken},
+        authenticated: false,
+      ) as Map<String, dynamic>;
+      final nextAccess = data['token'] as String?;
+      final nextRefresh = data['refreshToken'] as String?;
+      if (nextAccess == null || nextRefresh == null) {
+        await sessionStore.clearTokens();
+        onSessionExpired?.call();
+        return false;
+      }
+      await sessionStore.saveTokens(
+        accessToken: nextAccess,
+        refreshToken: nextRefresh,
+      );
+      return true;
+    } on ApiException catch (error) {
+      if (error.isUnauthorized) {
+        await sessionStore.clearTokens();
+        onSessionExpired?.call();
+      }
+      return false;
+    }
+  }
+
+  Future<dynamic> _requestWithRefresh(
+    String method,
+    String path, {
+    Map<String, String>? queryParameters,
+    Object? body,
+    required bool authenticated,
+  }) async {
+    try {
+      return await _requestJson(
+        method,
+        path,
+        queryParameters: queryParameters,
+        body: body,
+        authenticated: authenticated,
+      );
+    } on ApiException catch (error) {
+      if (!authenticated || !error.isUnauthorized || path == '/auth/refresh') {
+        rethrow;
+      }
+      final refreshed = await refreshAccessToken();
+      if (!refreshed) rethrow;
+      return _requestJson(
+        method,
+        path,
+        queryParameters: queryParameters,
+        body: body,
+        authenticated: true,
+      );
     }
   }
 
@@ -193,7 +292,8 @@ class ApiClient {
   ApiException _parseError(int statusCode, String rawBody) {
     try {
       final decoded = jsonDecode(rawBody);
-      if (decoded is Map<String, dynamic> && decoded['error'] is Map<String, dynamic>) {
+      if (decoded is Map<String, dynamic> &&
+          decoded['error'] is Map<String, dynamic>) {
         final errorMap = decoded['error'] as Map<String, dynamic>;
         final rawDetails = errorMap['details'];
         final details = rawDetails is List

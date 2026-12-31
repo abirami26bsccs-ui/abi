@@ -5,6 +5,8 @@ import '../../../core/data/api_exception.dart';
 import '../../../core/presentation/widgets/selfcare_ui.dart';
 import '../domain/repositories/auth_repository.dart';
 
+enum _AuthMode { login, register, forgotPassword, resetPassword }
+
 class AuthGatePage extends StatefulWidget {
   const AuthGatePage({
     required this.authRepository,
@@ -27,8 +29,9 @@ class _AuthGatePageState extends State<AuthGatePage> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
+  final _resetTokenController = TextEditingController();
 
-  bool _isRegisterMode = false;
+  _AuthMode _mode = _AuthMode.login;
   bool _isSubmitting = false;
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
@@ -42,11 +45,24 @@ class _AuthGatePageState extends State<AuthGatePage> {
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
+    _resetTokenController.dispose();
     super.dispose();
   }
 
+  bool get _needsPasswordComplexity =>
+      _mode == _AuthMode.register || _mode == _AuthMode.resetPassword;
+
   @override
   Widget build(BuildContext context) {
+    final subtitle = switch (_mode) {
+      _AuthMode.login => 'Sign in to continue your self-care journey.',
+      _AuthMode.register => 'Create an account to save your self-care journey.',
+      _AuthMode.forgotPassword =>
+        'Enter your email to request a password reset link.',
+      _AuthMode.resetPassword =>
+        'Enter your reset token and choose a new password.',
+    };
+
     return Scaffold(
       body: ResponsiveContent(
         maxWidth: 480,
@@ -55,10 +71,7 @@ class _AuthGatePageState extends State<AuthGatePage> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             const Center(
-              child: SoftIcon(
-                icon: Icons.spa_rounded,
-                size: 68,
-              ),
+              child: SoftIcon(icon: Icons.spa_rounded, size: 68),
             ),
             const SizedBox(height: 18),
             Text(
@@ -68,9 +81,7 @@ class _AuthGatePageState extends State<AuthGatePage> {
             ),
             const SizedBox(height: 6),
             Text(
-              _isRegisterMode
-                  ? 'Create an account to save your self-care journey.'
-                  : 'Sign in to continue your self-care journey.',
+              subtitle,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium,
             ),
@@ -92,7 +103,7 @@ class _AuthGatePageState extends State<AuthGatePage> {
                 message: _error!,
                 actionLabel: _isDuplicateEmail ? 'Sign in instead' : null,
                 onAction: _isDuplicateEmail
-                    ? () => _switchMode(register: false)
+                    ? () => _switchMode(_AuthMode.login)
                     : null,
               ),
               const SizedBox(height: 14),
@@ -104,7 +115,7 @@ class _AuthGatePageState extends State<AuthGatePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (_isRegisterMode) ...[
+                    if (_mode == _AuthMode.register) ...[
                       TextFormField(
                         controller: _nameController,
                         textCapitalization: TextCapitalization.words,
@@ -117,47 +128,70 @@ class _AuthGatePageState extends State<AuthGatePage> {
                       ),
                       const SizedBox(height: 14),
                     ],
-                    TextFormField(
-                      controller: _emailController,
-                      keyboardType: TextInputType.emailAddress,
-                      textInputAction: TextInputAction.next,
-                      autocorrect: false,
-                      decoration: const InputDecoration(
-                        labelText: 'Email',
-                        prefixIcon: Icon(Icons.mail_outline_rounded),
+                    if (_mode == _AuthMode.resetPassword) ...[
+                      TextFormField(
+                        controller: _resetTokenController,
+                        autocorrect: false,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          labelText: 'Reset token',
+                          prefixIcon: Icon(Icons.key_rounded),
+                        ),
+                        validator: (value) =>
+                            value == null || value.trim().isEmpty
+                                ? 'Paste the reset token from your email'
+                                : null,
                       ),
-                      validator: _validateEmail,
-                    ),
-                    const SizedBox(height: 14),
-                    TextFormField(
-                      controller: _passwordController,
-                      obscureText: _obscurePassword,
-                      textInputAction: _isRegisterMode
-                          ? TextInputAction.next
-                          : TextInputAction.done,
-                      decoration: InputDecoration(
-                        labelText: 'Password',
-                        helperText: _isRegisterMode
-                            ? 'At least 8 characters with a letter and number.'
-                            : null,
-                        prefixIcon: const Icon(Icons.lock_outline_rounded),
-                        suffixIcon: IconButton(
-                          tooltip: _obscurePassword
-                              ? 'Show password'
-                              : 'Hide password',
-                          onPressed: () => setState(
-                            () => _obscurePassword = !_obscurePassword,
-                          ),
-                          icon: Icon(
-                            _obscurePassword
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
+                      const SizedBox(height: 14),
+                    ] else ...[
+                      TextFormField(
+                        controller: _emailController,
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: _mode == _AuthMode.forgotPassword
+                            ? TextInputAction.done
+                            : TextInputAction.next,
+                        autocorrect: false,
+                        decoration: const InputDecoration(
+                          labelText: 'Email',
+                          prefixIcon: Icon(Icons.mail_outline_rounded),
+                        ),
+                        validator: _validateEmail,
+                      ),
+                      const SizedBox(height: 14),
+                    ],
+                    if (_mode != _AuthMode.forgotPassword) ...[
+                      TextFormField(
+                        controller: _passwordController,
+                        obscureText: _obscurePassword,
+                        textInputAction: _needsPasswordComplexity
+                            ? TextInputAction.next
+                            : TextInputAction.done,
+                        decoration: InputDecoration(
+                          labelText: _mode == _AuthMode.resetPassword
+                              ? 'New password'
+                              : 'Password',
+                          helperText: _needsPasswordComplexity
+                              ? 'At least 8 characters with a letter and number.'
+                              : null,
+                          prefixIcon: const Icon(Icons.lock_outline_rounded),
+                          suffixIcon: IconButton(
+                            tooltip: _obscurePassword
+                                ? 'Show password'
+                                : 'Hide password',
+                            onPressed: () => setState(
+                              () => _obscurePassword = !_obscurePassword,
+                            ),
+                            icon: Icon(
+                              _obscurePassword
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                            ),
                           ),
                         ),
+                        validator: _validatePassword,
                       ),
-                      validator: _validatePassword,
-                    ),
-                    if (_isRegisterMode) ...[
+                    ],
+                    if (_needsPasswordComplexity) ...[
                       const SizedBox(height: 14),
                       TextFormField(
                         controller: _confirmPasswordController,
@@ -192,7 +226,19 @@ class _AuthGatePageState extends State<AuthGatePage> {
                         },
                       ),
                     ],
-                    const SizedBox(height: 20),
+                    if (_mode == _AuthMode.login) ...[
+                      const SizedBox(height: 4),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          onPressed: _isSubmitting
+                              ? null
+                              : () => _switchMode(_AuthMode.forgotPassword),
+                          child: const Text('Forgot password?'),
+                        ),
+                      ),
+                    ] else
+                      const SizedBox(height: 20),
                     FilledButton(
                       onPressed: _isSubmitting ? null : _submit,
                       child: _isSubmitting
@@ -204,29 +250,18 @@ class _AuthGatePageState extends State<AuthGatePage> {
                                 color: Colors.white,
                               ),
                             )
-                          : Text(
-                              _isRegisterMode ? 'Create account' : 'Sign in',
-                            ),
+                          : Text(_submitLabel),
                     ),
                   ],
                 ),
               ),
             ),
             const SizedBox(height: 12),
-            TextButton(
-              onPressed: _isSubmitting
-                  ? null
-                  : () => _switchMode(register: !_isRegisterMode),
-              child: Text(
-                _isRegisterMode
-                    ? 'Already have an account? Sign in'
-                    : 'New here? Create an account',
-              ),
-            ),
+            ..._buildFooterLinks(),
             const SizedBox(height: 8),
             const Text(
-              'Passwords are never stored on this device. Only a revocable '
-              'session token is kept after you sign in.',
+              'Passwords are never stored on this device. Only revocable '
+              'session tokens are kept in platform secure storage.',
               textAlign: TextAlign.center,
               style: TextStyle(color: AppTheme.muted, fontSize: 12),
             ),
@@ -234,6 +269,48 @@ class _AuthGatePageState extends State<AuthGatePage> {
         ),
       ),
     );
+  }
+
+  String get _submitLabel => switch (_mode) {
+    _AuthMode.login => 'Sign in',
+    _AuthMode.register => 'Create account',
+    _AuthMode.forgotPassword => 'Send reset instructions',
+    _AuthMode.resetPassword => 'Update password',
+  };
+
+  List<Widget> _buildFooterLinks() {
+    return switch (_mode) {
+      _AuthMode.login => [
+        TextButton(
+          onPressed:
+              _isSubmitting ? null : () => _switchMode(_AuthMode.register),
+          child: const Text('New here? Create an account'),
+        ),
+      ],
+      _AuthMode.register => [
+        TextButton(
+          onPressed: _isSubmitting ? null : () => _switchMode(_AuthMode.login),
+          child: const Text('Already have an account? Sign in'),
+        ),
+      ],
+      _AuthMode.forgotPassword => [
+        TextButton(
+          onPressed:
+              _isSubmitting ? null : () => _switchMode(_AuthMode.resetPassword),
+          child: const Text('Already have a reset token? Set new password'),
+        ),
+        TextButton(
+          onPressed: _isSubmitting ? null : () => _switchMode(_AuthMode.login),
+          child: const Text('Back to sign in'),
+        ),
+      ],
+      _AuthMode.resetPassword => [
+        TextButton(
+          onPressed: _isSubmitting ? null : () => _switchMode(_AuthMode.login),
+          child: const Text('Back to sign in'),
+        ),
+      ],
+    };
   }
 
   String? _validateName(String? value) {
@@ -255,7 +332,7 @@ class _AuthGatePageState extends State<AuthGatePage> {
     if (value == null || value.isEmpty) return 'Enter your password';
     if (value.length < 8) return 'Use at least 8 characters';
     if (value.length > 128) return 'Use at most 128 characters';
-    if (_isRegisterMode) {
+    if (_needsPasswordComplexity) {
       if (!RegExp(r'[A-Za-z]').hasMatch(value)) {
         return 'Include at least one letter';
       }
@@ -266,14 +343,17 @@ class _AuthGatePageState extends State<AuthGatePage> {
     return null;
   }
 
-  void _switchMode({required bool register}) {
+  void _switchMode(_AuthMode next) {
     setState(() {
-      _isRegisterMode = register;
+      _mode = next;
       _error = null;
       _isDuplicateEmail = false;
       _successMessage = null;
       _passwordController.clear();
       _confirmPasswordController.clear();
+      if (next != _AuthMode.resetPassword) {
+        _resetTokenController.clear();
+      }
     });
   }
 
@@ -287,29 +367,53 @@ class _AuthGatePageState extends State<AuthGatePage> {
     });
 
     try {
-      if (_isRegisterMode) {
-        await widget.authRepository.register(
-          email: _emailController.text,
-          password: _passwordController.text,
-          displayName: _nameController.text,
-        );
-        // Clear plaintext password fields immediately after successful auth.
-        _passwordController.clear();
-        _confirmPasswordController.clear();
-        if (mounted) {
-          setState(() {
-            _successMessage =
-                'Account created! Getting your self-care space ready…';
-          });
-        }
-      } else {
-        await widget.authRepository.login(
-          email: _emailController.text,
-          password: _passwordController.text,
-        );
-        _passwordController.clear();
+      switch (_mode) {
+        case _AuthMode.register:
+          await widget.authRepository.register(
+            email: _emailController.text,
+            password: _passwordController.text,
+            displayName: _nameController.text,
+          );
+          _clearSensitiveFields();
+          if (mounted) {
+            setState(() {
+              _successMessage =
+                  'Account created! Getting your self-care space ready…';
+            });
+          }
+          await widget.onAuthenticated();
+        case _AuthMode.login:
+          await widget.authRepository.login(
+            email: _emailController.text,
+            password: _passwordController.text,
+          );
+          _clearSensitiveFields();
+          await widget.onAuthenticated();
+        case _AuthMode.forgotPassword:
+          final message = await widget.authRepository.requestPasswordReset(
+            email: _emailController.text,
+          );
+          if (mounted) {
+            setState(() {
+              _isSubmitting = false;
+              _mode = _AuthMode.resetPassword;
+              _successMessage = message;
+            });
+          }
+        case _AuthMode.resetPassword:
+          final message = await widget.authRepository.resetPassword(
+            token: _resetTokenController.text,
+            newPassword: _passwordController.text,
+          );
+          _clearSensitiveFields();
+          if (mounted) {
+            setState(() {
+              _isSubmitting = false;
+              _mode = _AuthMode.login;
+              _successMessage = message;
+            });
+          }
       }
-      await widget.onAuthenticated();
     } on ApiException catch (error) {
       if (!mounted) return;
       final isDuplicate = error.code == 'EMAIL_EXISTS';
@@ -327,6 +431,12 @@ class _AuthGatePageState extends State<AuthGatePage> {
         _error = error.toString();
       });
     }
+  }
+
+  void _clearSensitiveFields() {
+    _passwordController.clear();
+    _confirmPasswordController.clear();
+    _resetTokenController.clear();
   }
 }
 

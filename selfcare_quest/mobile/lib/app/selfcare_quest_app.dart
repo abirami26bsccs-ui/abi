@@ -11,11 +11,13 @@ class SelfcareQuestApp extends StatefulWidget {
   const SelfcareQuestApp({
     required this.controller,
     this.authRepository,
+    this.sessionExpiredListenable,
     super.key,
   });
 
   final SelfcareController controller;
   final AuthRepository? authRepository;
+  final Listenable? sessionExpiredListenable;
 
   @override
   State<SelfcareQuestApp> createState() => _SelfcareQuestAppState();
@@ -28,6 +30,22 @@ class _SelfcareQuestAppState extends State<SelfcareQuestApp> {
   void initState() {
     super.initState();
     _startup = _bootstrap();
+    widget.sessionExpiredListenable?.addListener(_handleSessionExpired);
+  }
+
+  @override
+  void dispose() {
+    widget.sessionExpiredListenable?.removeListener(_handleSessionExpired);
+    super.dispose();
+  }
+
+  void _handleSessionExpired() {
+    widget.controller.reset();
+    if (mounted) {
+      setState(() {
+        _startup = Future<bool>.value(false);
+      });
+    }
   }
 
   Future<bool> _bootstrap() async {

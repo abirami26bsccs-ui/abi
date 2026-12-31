@@ -30,7 +30,10 @@ export function createApp({
   pool,
   corsOrigins,
   logger = createLogger({ level: process.env.NODE_ENV === 'test' ? 'silent' : 'info' }),
-  sessionTtlDays = 30,
+  accessTokenTtlMinutes = 15,
+  refreshTokenTtlDays = 30,
+  resetTokenTtlMinutes = 30,
+  onPasswordResetRequested,
   proofStorageDir = defaultProofStorageDir,
 }) {
   const app = express();
@@ -82,7 +85,17 @@ export function createApp({
   });
 
   v1.use('/health', createHealthRouter(pool));
-  v1.use('/auth', createAuthRouter({ pool, requireAuth, sessionTtlDays }));
+  v1.use(
+    '/auth',
+    createAuthRouter({
+      pool,
+      requireAuth,
+      accessTokenTtlMinutes,
+      refreshTokenTtlDays,
+      resetTokenTtlMinutes,
+      onPasswordResetRequested,
+    }),
+  );
   v1.use('/profile', createProfileRouter({ pool, requireAuth }));
   v1.use('/reminders', createRemindersRouter({ pool, requireAuth }));
   v1.use('/habits', createHabitsRouter({ pool, requireAuth }));

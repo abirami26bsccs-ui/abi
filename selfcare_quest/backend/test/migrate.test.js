@@ -38,7 +38,10 @@ test('runMigrations skips already applied files and applies new ones transaction
   };
 
   const applied = await runMigrations({ pool });
-  assert.deepEqual(applied, ['002_api_features.sql']);
+  assert.deepEqual(applied, [
+    '002_api_features.sql',
+    '003_auth_refresh_and_reset.sql',
+  ]);
   assert.equal(queries[0].sql, 'BEGIN');
   assert.ok(queries[1].sql.includes('CREATE TABLE IF NOT EXISTS sessions'));
   assert.ok(queries[2].sql.includes('INSERT INTO schema_migrations'));

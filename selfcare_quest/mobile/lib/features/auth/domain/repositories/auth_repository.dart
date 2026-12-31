@@ -12,6 +12,15 @@ abstract interface class AuthRepository {
     required String password,
   });
 
+  Future<bool> refreshSession();
+
+  Future<String> requestPasswordReset({required String email});
+
+  Future<String> resetPassword({
+    required String token,
+    required String newPassword,
+  });
+
   Future<AuthUser?> currentUser();
 
   Future<void> signOut();

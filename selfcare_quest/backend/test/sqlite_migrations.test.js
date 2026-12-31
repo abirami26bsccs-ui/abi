@@ -22,6 +22,7 @@ const expectedTables = [
   'xp_ledger',
   'achievements',
   'user_achievements',
+  'password_reset_tokens',
 ];
 
 test('applies all SQLite migrations idempotently with zero seeded rows', async () => {
@@ -32,6 +33,7 @@ test('applies all SQLite migrations idempotently with zero seeded rows', async (
       '001_core_identity_and_settings.sql',
       '002_activities_and_scheduling.sql',
       '003_progression_and_achievements.sql',
+      '004_password_reset_tokens.sql',
     ]);
 
     const second = await applySqliteMigrations(db);

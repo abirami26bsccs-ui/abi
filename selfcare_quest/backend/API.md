@@ -11,7 +11,10 @@ Base URL: `http://localhost:3000/api/v1`
 | `LOG_LEVEL` | No | `info` (`silent` in `test`) | `debug`, `info`, `warn`, `error`, or `silent` |
 | `DATABASE_URL` | Yes | — | PostgreSQL connection string |
 | `CORS_ORIGINS` | No | empty | Comma-separated exact allowed browser origins |
-| `SESSION_TTL_DAYS` | No | `30` | Session lifetime in days (`1`–`365`) |
+| `SESSION_TTL_DAYS` | No | `30` | Legacy alias for `REFRESH_TOKEN_TTL_DAYS` |
+| `ACCESS_TOKEN_TTL_MINUTES` | No | `15` | Access token lifetime (`1`–`1440` min) |
+| `REFRESH_TOKEN_TTL_DAYS` | No | `30` | Refresh token lifetime (`1`–`365` days) |
+| `RESET_TOKEN_TTL_MINUTES` | No | `30` | Password reset token lifetime (`5`–`180` min) |
 | `MIGRATIONS_DIR` | No | `../database/migrations` | Override SQL migrations directory |
 | `PROOF_STORAGE_DIR` | No | `./storage/proofs` | Directory for uploaded proof images |
 
@@ -72,10 +75,19 @@ Health endpoints return `{ "status": "ok" }` directly. `DELETE` and `/auth/logou
   - Body: `{ "displayName": "Asha", "email": "user@example.com", "password": "Password1" }`
   - Rules: `displayName` 2–80 chars (also accepts `name`), valid case-insensitive unique email, password 8–128 chars with at least one letter and one number. Returns `409 EMAIL_EXISTS` on duplicate account (including concurrent unique-constraint races).
   - Passwords are hashed server-side with versioned `scrypt` (`scrypt$16384$8$1$<salt>$<hash>`) and verified using `crypto.timingSafeEqual`. Only SHA-256 hashes of opaque session tokens are stored in `sessions`.
-  - Response: `{ "data": { "token": "...", "tokenType": "Bearer", "expiresAt": "...", "user": { "id", "email", "displayName", "soundsEnabled", "createdAt" } } }`
+  - Response: `{ "data": { "token": "...", "tokenType": "Bearer", "expiresAt": "...", "refreshToken": "...", "refreshExpiresAt": "...", "user": { "id", "email", "displayName", "soundsEnabled", "createdAt" } } }`
 - `POST /api/v1/auth/login` (Public, `200`)
   - Body: `{ "email": "user@example.com", "password": "Password1" }`
-  - Response: `{ "data": { "token": "...", "tokenType": "Bearer", "expiresAt": "...", "user": { ... } } }`
+  - Response: `{ "data": { "token": "...", "tokenType": "Bearer", "expiresAt": "...", "refreshToken": "...", "refreshExpiresAt": "...", "user": { ... } } }`
+- `POST /api/v1/auth/refresh` (Public, `200`)
+  - Body: `{ "refreshToken": "..." }`
+  - Rotates both access and refresh tokens atomically; reusing a rotated token returns `401`.
+- `POST /api/v1/auth/forgot-password` (Public, `202`)
+  - Body: `{ "email": "user@example.com" }`
+  - Always returns the same generic message to prevent account enumeration; never returns the reset token in the response body.
+- `POST /api/v1/auth/reset-password` (Public, `200`)
+  - Body: `{ "token": "...", "password": "NewPassword2" }`
+  - Single-use expiring token (`400 INVALID_RESET_TOKEN` otherwise). Hashes the new password and revokes **all** existing sessions for the account.
 - `POST /api/v1/auth/logout` (Auth, `204`)
 - `GET /api/v1/auth/me` (Auth, `200`) — `{ "data": { "user": { ... } } }`
 

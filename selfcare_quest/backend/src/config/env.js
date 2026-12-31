@@ -29,9 +29,39 @@ export function loadEnv(source = process.env) {
     );
   }
 
-  const sessionTtlDays = Number(source.SESSION_TTL_DAYS ?? 30);
-  if (!Number.isInteger(sessionTtlDays) || sessionTtlDays < 1 || sessionTtlDays > 365) {
-    throw new Error('SESSION_TTL_DAYS must be an integer between 1 and 365.');
+  const accessTokenTtlMinutes = Number(source.ACCESS_TOKEN_TTL_MINUTES ?? 15);
+  if (
+    !Number.isInteger(accessTokenTtlMinutes) ||
+    accessTokenTtlMinutes < 1 ||
+    accessTokenTtlMinutes > 1440
+  ) {
+    throw new Error(
+      'ACCESS_TOKEN_TTL_MINUTES must be an integer between 1 and 1440.',
+    );
+  }
+
+  const refreshTokenTtlDays = Number(
+    source.REFRESH_TOKEN_TTL_DAYS ?? source.SESSION_TTL_DAYS ?? 30,
+  );
+  if (
+    !Number.isInteger(refreshTokenTtlDays) ||
+    refreshTokenTtlDays < 1 ||
+    refreshTokenTtlDays > 365
+  ) {
+    throw new Error(
+      'REFRESH_TOKEN_TTL_DAYS must be an integer between 1 and 365.',
+    );
+  }
+
+  const resetTokenTtlMinutes = Number(source.RESET_TOKEN_TTL_MINUTES ?? 30);
+  if (
+    !Number.isInteger(resetTokenTtlMinutes) ||
+    resetTokenTtlMinutes < 5 ||
+    resetTokenTtlMinutes > 180
+  ) {
+    throw new Error(
+      'RESET_TOKEN_TTL_MINUTES must be an integer between 5 and 180.',
+    );
   }
 
   const defaultProofDir = fileURLToPath(
@@ -51,7 +81,9 @@ export function loadEnv(source = process.env) {
     nodeEnv,
     databaseUrl,
     logLevel,
-    sessionTtlDays,
+    accessTokenTtlMinutes,
+    refreshTokenTtlDays,
+    resetTokenTtlMinutes,
     proofStorageDir,
     corsOrigins: new Set(corsOrigins),
   });

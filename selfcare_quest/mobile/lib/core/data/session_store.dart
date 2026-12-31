@@ -1,29 +1,55 @@
-import 'package:shared_preferences/shared_preferences.dart';
+import '../../platform/storage/secure_session_storage.dart';
 
-/// Persists the API session bearer token on the device.
-///
-/// For production store releases, back this interface with platform secure
-/// storage (Keychain / Keystore) after generating native platform wrappers.
+class StoredTokens {
+  const StoredTokens({
+    required this.accessToken,
+    required this.refreshToken,
+  });
+
+  final String accessToken;
+  final String refreshToken;
+}
+
+/// Persists only revocable session tokens through platform secure storage.
+/// Passwords and server secrets are never stored on device.
 class SessionStore {
-  static const _tokenKey = 'selfcare_quest.auth_token.v1';
+  SessionStore({SecureSessionStorage? storage})
+      : _storage = storage ?? const MethodChannelSecureSessionStorage();
 
-  Future<String?> readToken() async {
-    final preferences = await SharedPreferences.getInstance();
-    final token = preferences.getString(_tokenKey);
-    if (token == null || token.isEmpty) return null;
-    return token;
-  }
+  static const _accessTokenKey = 'selfcare_quest.access_token.v1';
+  static const _refreshTokenKey = 'selfcare_quest.refresh_token.v1';
 
-  Future<void> saveToken(String token) async {
-    final preferences = await SharedPreferences.getInstance();
-    final saved = await preferences.setString(_tokenKey, token);
-    if (!saved) {
-      throw StateError('Could not save authentication session on this device.');
+  final SecureSessionStorage _storage;
+
+  Future<String?> readToken() => _storage.read(_accessTokenKey);
+
+  Future<String?> readRefreshToken() => _storage.read(_refreshTokenKey);
+
+  Future<StoredTokens?> readTokens() async {
+    final accessToken = await _storage.read(_accessTokenKey);
+    final refreshToken = await _storage.read(_refreshTokenKey);
+    if (accessToken == null ||
+        accessToken.isEmpty ||
+        refreshToken == null ||
+        refreshToken.isEmpty) {
+      return null;
     }
+    return StoredTokens(
+      accessToken: accessToken,
+      refreshToken: refreshToken,
+    );
   }
 
-  Future<void> clearToken() async {
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.remove(_tokenKey);
+  Future<void> saveTokens({
+    required String accessToken,
+    required String refreshToken,
+  }) async {
+    await _storage.write(key: _accessTokenKey, value: accessToken);
+    await _storage.write(key: _refreshTokenKey, value: refreshToken);
+  }
+
+  Future<void> clearTokens() async {
+    await _storage.delete(_accessTokenKey);
+    await _storage.delete(_refreshTokenKey);
   }
 }

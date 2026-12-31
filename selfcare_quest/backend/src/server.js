@@ -11,8 +11,14 @@ const app = createApp({
   pool,
   corsOrigins: env.corsOrigins,
   logger,
-  sessionTtlDays: env.sessionTtlDays,
+  accessTokenTtlMinutes: env.accessTokenTtlMinutes,
+  refreshTokenTtlDays: env.refreshTokenTtlDays,
+  resetTokenTtlMinutes: env.resetTokenTtlMinutes,
   proofStorageDir: env.proofStorageDir,
+  onPasswordResetRequested({ userId, expiresAt }) {
+    // Never log the plaintext reset token. Plug in a real mailer provider here.
+    logger.info('password_reset_requested', { userId, expiresAt });
+  },
 });
 
 const server = app.listen(env.port, () => {
