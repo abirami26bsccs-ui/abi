@@ -17,6 +17,8 @@ class SoundSettingsPage extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Sound settings')),
       body: ResponsiveContent(
+        applyTopSafeArea: false,
+        maxWidth: 900,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -104,8 +106,16 @@ class SoundSettingsPage extends StatelessWidget {
   }
 
   Future<void> _preview(BuildContext context, bool enabled) async {
+    if (!enabled) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Turn on sound effects to preview the system sound.'),
+        ),
+      );
+      return;
+    }
     try {
-      await const SystemSoundPlayer().playClick(enabled: enabled);
+      await const SystemSoundPlayer().playClick(enabled: true);
     } catch (error) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

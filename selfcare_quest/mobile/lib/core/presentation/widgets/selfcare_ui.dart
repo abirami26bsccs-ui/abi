@@ -7,29 +7,35 @@ class ResponsiveContent extends StatelessWidget {
     required this.child,
     this.maxWidth = 760,
     this.padding = const EdgeInsets.fromLTRB(20, 18, 20, 32),
+    this.applyTopSafeArea = true,
     super.key,
   });
 
   final Widget child;
   final double maxWidth;
   final EdgeInsets padding;
+  final bool applyTopSafeArea;
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return SingleChildScrollView(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: maxWidth,
-                minHeight: constraints.maxHeight,
+    return SafeArea(
+      top: applyTopSafeArea,
+      bottom: false,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          return SingleChildScrollView(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: maxWidth,
+                  minHeight: constraints.maxHeight,
+                ),
+                child: Padding(padding: padding, child: child),
               ),
-              child: Padding(padding: padding, child: child),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }
@@ -38,21 +44,31 @@ class SelfcareCard extends StatelessWidget {
   const SelfcareCard({
     required this.child,
     this.padding = const EdgeInsets.all(20),
-    this.color = Colors.white,
+    this.color,
+    this.borderColor,
     this.onTap,
     super.key,
   });
 
   final Widget child;
   final EdgeInsets padding;
-  final Color color;
+  final Color? color;
+  final Color? borderColor;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
+    final resolvedColor = color ?? AppTheme.cardColor(context);
+    final resolvedBorder =
+        borderColor ??
+        (color == null ? AppTheme.cardBorderColor(context) : Colors.transparent);
+
     return Material(
-      color: color,
-      borderRadius: BorderRadius.circular(24),
+      color: resolvedColor,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: BorderSide(color: resolvedBorder),
+      ),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(24),
@@ -116,7 +132,9 @@ class SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Expanded(child: Text(title, style: Theme.of(context).textTheme.titleLarge)),
+        Expanded(
+          child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+        ),
         if (actionLabel != null && onAction != null)
           TextButton(
             onPressed: onAction,
@@ -150,12 +168,20 @@ class EmptyStateCard extends StatelessWidget {
         children: [
           Icon(icon, size: 34, color: AppTheme.lavender),
           const SizedBox(height: 12),
-          Text(title, style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              color: AppTheme.ink,
+            ),
+          ),
           const SizedBox(height: 6),
           Text(
             message,
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: AppTheme.muted,
+            ),
           ),
           if (action != null) ...[const SizedBox(height: 14), action!],
         ],

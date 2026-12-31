@@ -16,6 +16,8 @@ class MissedAlertsPage extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Missed alerts')),
       body: ResponsiveContent(
+        applyTopSafeArea: false,
+        maxWidth: 900,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -47,7 +49,9 @@ class MissedAlertsPage extends StatelessWidget {
                     Expanded(
                       child: Text(
                         '${missed.length} ${missed.length == 1 ? 'moment is' : 'moments are'} waiting for a gentle reset.',
-                        style: Theme.of(context).textTheme.titleMedium,
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          color: AppTheme.ink,
+                        ),
                       ),
                     ),
                   ],

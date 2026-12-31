@@ -48,9 +48,10 @@ class ProgressPage extends StatelessWidget {
             const SizedBox(height: 22),
             LayoutBuilder(
               builder: (context, constraints) {
-                final columns = constraints.maxWidth > 580 ? 3 : 2;
-                final width =
-                    (constraints.maxWidth - (columns - 1) * 12) / columns;
+                final wide = constraints.maxWidth > 580;
+                final width = wide
+                    ? (constraints.maxWidth - 24) / 3
+                    : (constraints.maxWidth - 12) / 2;
                 return Wrap(
                   spacing: 12,
                   runSpacing: 12,
@@ -70,7 +71,7 @@ class ProgressPage extends StatelessWidget {
                       background: AppTheme.peach,
                     ),
                     _MetricCard(
-                      width: width,
+                      width: wide ? width : constraints.maxWidth,
                       icon: Icons.stars_rounded,
                       label: 'Quest points',
                       value: '${controller.points}',
@@ -103,9 +104,9 @@ class ProgressPage extends StatelessWidget {
                           now.day,
                         ).subtract(Duration(days: 6 - index));
                         final count = weeklyCounts[index];
-                        final barHeight = chartMaximum == 0
-                            ? 5.0
-                            : 82.0 * count / chartMaximum;
+                        final barHeight = count == 0 || chartMaximum == 0
+                            ? 6.0
+                            : 12.0 + 72.0 * count / chartMaximum;
                         return Expanded(
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -167,12 +168,16 @@ class ProgressPage extends StatelessWidget {
                       children: [
                         Text(
                           'Moments captured',
-                          style: Theme.of(context).textTheme.titleMedium,
+                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            color: AppTheme.ink,
+                          ),
                         ),
                         const SizedBox(height: 3),
                         Text(
                           '${controller.proofs.length} ${controller.proofs.length == 1 ? 'moment' : 'moments'} saved as proof of care.',
-                          style: Theme.of(context).textTheme.bodyMedium,
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: AppTheme.muted,
+                          ),
                         ),
                       ],
                     ),
@@ -247,9 +252,19 @@ class _MetricCard extends StatelessWidget {
           children: [
             Icon(icon, color: AppTheme.lavender),
             const SizedBox(height: 12),
-            Text(value, style: Theme.of(context).textTheme.headlineMedium),
+            Text(
+              value,
+              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                color: AppTheme.ink,
+              ),
+            ),
             const SizedBox(height: 3),
-            Text(label, style: Theme.of(context).textTheme.bodySmall),
+            Text(
+              label,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: AppTheme.muted,
+              ),
+            ),
           ],
         ),
       ),

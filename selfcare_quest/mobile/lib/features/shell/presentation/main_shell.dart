@@ -39,35 +39,38 @@ class _MainShellState extends State<MainShell> {
           body: Row(
             children: [
               if (isWide)
-                NavigationRail(
-                  selectedIndex: _selectedIndex,
-                  onDestinationSelected: _selectTab,
-                  labelType: NavigationRailLabelType.all,
-                  backgroundColor: Colors.white,
-                  leading: Padding(
-                    padding: const EdgeInsets.only(top: 18, bottom: 30),
-                    child: Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: AppTheme.lavenderSoft,
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: const Icon(
-                        Icons.spa_rounded,
-                        color: AppTheme.lavender,
+                SafeArea(
+                  right: false,
+                  child: NavigationRail(
+                    selectedIndex: _selectedIndex,
+                    onDestinationSelected: _selectTab,
+                    labelType: NavigationRailLabelType.all,
+                    backgroundColor: AppTheme.cardColor(context),
+                    leading: Padding(
+                      padding: const EdgeInsets.only(top: 18, bottom: 26),
+                      child: Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: AppTheme.lavenderSoft,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: const Icon(
+                          Icons.spa_rounded,
+                          color: AppTheme.lavender,
+                        ),
                       ),
                     ),
+                    destinations: _destinations
+                        .map(
+                          (destination) => NavigationRailDestination(
+                            icon: Icon(destination.icon),
+                            selectedIcon: Icon(destination.icon),
+                            label: Text(destination.label),
+                          ),
+                        )
+                        .toList(),
                   ),
-                  destinations: _destinations
-                      .map(
-                        (destination) => NavigationRailDestination(
-                          icon: Icon(destination.icon),
-                          selectedIcon: Icon(destination.icon),
-                          label: Text(destination.label),
-                        ),
-                      )
-                      .toList(),
                 ),
               Expanded(
                 child: IndexedStack(

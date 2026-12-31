@@ -17,19 +17,19 @@ abstract final class RewardCatalog {
     Reward(
       id: 'calm-starter',
       title: 'Calm starter',
-      description: 'Your first reminder completed with care.',
+      description: 'Complete 3 activities with care.',
       pointsRequired: 30,
     ),
     Reward(
       id: 'mindful-mover',
       title: 'Mindful mover',
-      description: 'A growing rhythm of small, kind steps.',
+      description: 'Earn 100 points from steady, kind steps.',
       pointsRequired: 100,
     ),
     Reward(
       id: 'selfcare-champion',
       title: 'Self-care champion',
-      description: 'A milestone worth feeling proud of.',
+      description: 'Reach 250 points on your journey.',
       pointsRequired: 250,
     ),
   ];

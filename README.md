@@ -1,5 +1,7 @@
-# Selfcare Quest
+# SelfCareQuest
 
-The Selfcare Quest application lives in [`selfcare_quest/`](./selfcare_quest/).
-It contains a Flutter mobile client and a separately deployable Node.js/Express
-API. See its README for architecture and setup instructions.
+The SelfCareQuest application lives in [`selfcare_quest/`](./selfcare_quest/).
+It separates the Flutter mobile client (`mobile/`), the Node.js/Express API
+(`backend/`), PostgreSQL schema migrations (`database/`), and device-specific
+alarm code (`mobile/lib/platform/alarm/`). See its README for architecture and
+setup instructions.

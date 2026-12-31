@@ -28,7 +28,7 @@ class _SelfcareQuestAppState extends State<SelfcareQuestApp> {
     return ChangeNotifierProvider.value(
       value: widget.controller,
       child: MaterialApp(
-        title: 'Selfcare Quest',
+        title: 'SelfCareQuest',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
         darkTheme: AppTheme.dark,

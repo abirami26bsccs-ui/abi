@@ -23,6 +23,8 @@ class RewardsPage extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Rewards')),
       body: ResponsiveContent(
+        applyTopSafeArea: false,
+        maxWidth: 900,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -48,14 +50,18 @@ class RewardsPage extends StatelessWidget {
                       children: [
                         Text(
                           '${controller.points} points',
-                          style: Theme.of(context).textTheme.headlineMedium,
+                          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                            color: AppTheme.ink,
+                          ),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           nextReward == null
                               ? 'Every badge is yours. Keep caring for yourself.'
                               : '${(nextReward.pointsRequired - controller.points).clamp(0, nextReward.pointsRequired)} more points to ${nextReward.title}.',
-                          style: Theme.of(context).textTheme.bodyMedium,
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: AppTheme.muted,
+                          ),
                         ),
                       ],
                     ),

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path/path.dart' as path;
 import 'package:provider/provider.dart';
 
 import '../../../app/theme/app_theme.dart';
@@ -36,6 +37,8 @@ class _ProofUploadPageState extends State<ProofUploadPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('Proof of care')),
       body: ResponsiveContent(
+        applyTopSafeArea: false,
+        maxWidth: 900,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -160,7 +163,11 @@ class _ProofUploadPageState extends State<ProofUploadPage> {
             else
               LayoutBuilder(
                 builder: (context, constraints) {
-                  final columns = constraints.maxWidth > 580 ? 2 : 1;
+                  final columns = constraints.maxWidth > 760
+                      ? 3
+                      : constraints.maxWidth > 540
+                      ? 2
+                      : 1;
                   final tileWidth =
                       (constraints.maxWidth - (columns - 1) * 12) / columns;
                   return Wrap(
@@ -227,7 +234,10 @@ class _ProofUploadPageState extends State<ProofUploadPage> {
       if (bytes.length > 12 * 1024 * 1024) {
         throw StateError('Please choose an image smaller than 12 MB.');
       }
-      final extension = image.name.split('.').last.toLowerCase();
+      final rawExtension = path.extension(image.name).isNotEmpty
+          ? path.extension(image.name)
+          : path.extension(image.path);
+      final extension = rawExtension.replaceFirst('.', '').toLowerCase();
       const supportedExtensions = {'jpg', 'jpeg', 'png', 'webp'};
       if (!supportedExtensions.contains(extension)) {
         throw StateError('Please choose a JPEG, PNG, or WebP image.');

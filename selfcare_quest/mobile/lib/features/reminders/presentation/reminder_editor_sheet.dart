@@ -39,9 +39,9 @@ class _ReminderEditorSheetState extends State<_ReminderEditorSheet> {
         '${formatShortDate(_scheduledAt)} · ${formatTime(_scheduledAt)}';
 
     return Container(
-      decoration: const BoxDecoration(
-        color: AppTheme.canvas,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+      decoration: BoxDecoration(
+        color: Theme.of(context).scaffoldBackgroundColor,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
       ),
       padding: EdgeInsets.fromLTRB(
         22,
@@ -97,8 +97,6 @@ class _ReminderEditorSheetState extends State<_ReminderEditorSheet> {
                 label: Text(dateLabel),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size.fromHeight(52),
-                  foregroundColor: AppTheme.ink,
-                  side: const BorderSide(color: Color(0xFFE1DDEC)),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(18),
                   ),

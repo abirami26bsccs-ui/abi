@@ -6,6 +6,7 @@ import '../../../core/application/selfcare_controller.dart';
 import '../../../core/presentation/widgets/selfcare_ui.dart';
 import '../../missed_alerts/presentation/missed_alerts_page.dart';
 import '../../proofs/presentation/proof_upload_page.dart';
+import '../../rewards/domain/entities/reward.dart';
 import '../../rewards/presentation/rewards_page.dart';
 import '../../sound_settings/presentation/sound_settings_page.dart';
 import 'dashboard_greeting.dart';
@@ -24,6 +25,15 @@ class DashboardPage extends StatelessWidget {
         .toList(growable: false);
     final completedToday = todayReminders
         .where((reminder) => reminder.isComplete)
+        .length;
+    final missedCount = controller.missedAt(now).length;
+    final claimedCount = controller.snapshot.claimedRewardIds.length;
+    final unlockedUnclaimedCount = RewardCatalog.items
+        .where(
+          (reward) =>
+              controller.points >= reward.pointsRequired &&
+              !controller.snapshot.claimedRewardIds.contains(reward.id),
+        )
         .length;
     final completion = todayReminders.isEmpty
         ? 0.0
@@ -86,7 +96,7 @@ class DashboardPage extends StatelessWidget {
                               ? Icons.check_circle_rounded
                               : Icons.radio_button_unchecked_rounded,
                           color: reminder.isComplete
-                              ? const Color(0xFF58A881)
+                              ? AppTheme.mintInk
                               : AppTheme.lavender,
                         ),
                         const SizedBox(width: 12),
@@ -106,7 +116,7 @@ class DashboardPage extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: 22),
-            SectionTitle(title: 'Explore your journey'),
+            const SectionTitle(title: 'Explore your journey'),
             const SizedBox(height: 12),
             LayoutBuilder(
               builder: (context, constraints) {
@@ -121,28 +131,43 @@ class DashboardPage extends StatelessWidget {
                       width: itemWidth,
                       icon: Icons.photo_camera_back_rounded,
                       label: 'Add proof',
+                      caption:
+                          '${controller.proofs.length} saved',
                       color: AppTheme.lavenderSoft,
+                      iconColor: AppTheme.lavender,
                       onTap: () => _open(context, const ProofUploadPage()),
                     ),
                     _ExploreAction(
                       width: itemWidth,
                       icon: Icons.notifications_active_rounded,
                       label: 'Missed alerts',
+                      caption: missedCount == 0
+                          ? 'All caught up'
+                          : '$missedCount waiting',
                       color: AppTheme.peach,
+                      iconColor: AppTheme.peachInk,
                       onTap: () => _open(context, const MissedAlertsPage()),
                     ),
                     _ExploreAction(
                       width: itemWidth,
                       icon: Icons.workspace_premium_rounded,
                       label: 'Rewards',
+                      caption: unlockedUnclaimedCount > 0
+                          ? '$unlockedUnclaimedCount ready'
+                          : '$claimedCount / ${RewardCatalog.items.length} claimed',
                       color: AppTheme.mint,
+                      iconColor: AppTheme.mintInk,
                       onTap: () => _open(context, const RewardsPage()),
                     ),
                     _ExploreAction(
                       width: itemWidth,
                       icon: Icons.graphic_eq_rounded,
                       label: 'Sound',
-                      color: const Color(0xFFFFF4D9),
+                      caption: controller.snapshot.soundsEnabled
+                          ? 'Sound on'
+                          : 'Muted',
+                      color: AppTheme.amberSoft,
+                      iconColor: AppTheme.amberInk,
                       onTap: () => _open(context, const SoundSettingsPage()),
                     ),
                   ],
@@ -199,71 +224,66 @@ class _DailyRhythmCard extends StatelessWidget {
       onTap: onTap,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final compact = constraints.maxWidth < 420;
-          final copy = Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${weekdays[today.weekday - 1]}, ${months[today.month - 1]} ${today.day}',
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: AppTheme.lavender,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                total == 0 ? 'Set your rhythm' : 'Today is yours to shape',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                total == 0
-                    ? 'Create a gentle reminder for something that feels good.'
-                    : '$completed of $total activities complete',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            ],
-          );
-
-          final indicator = SizedBox(
-            width: 86,
-            height: 86,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                CircularProgressIndicator(
-                  value: total == 0 ? 0 : progress,
-                  strokeWidth: 8,
-                  strokeCap: StrokeCap.round,
-                  backgroundColor: Colors.white,
-                  valueColor: const AlwaysStoppedAnimation(AppTheme.lavender),
-                ),
-                Center(
-                  child: Icon(
-                    total > 0 && completed == total
-                        ? Icons.favorite_rounded
-                        : Icons.spa_rounded,
-                    color: AppTheme.lavender,
-                    size: 29,
-                  ),
-                ),
-              ],
-            ),
-          );
-
-          if (compact) {
-            return Row(
-              children: [
-                Expanded(child: copy),
-                const SizedBox(width: 14),
-                indicator,
-              ],
-            );
-          }
+          final spacing = constraints.maxWidth < 420 ? 14.0 : 24.0;
           return Row(
             children: [
-              Expanded(child: copy),
-              const SizedBox(width: 24),
-              indicator,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${weekdays[today.weekday - 1]}, ${months[today.month - 1]} ${today.day}',
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: AppTheme.lavender,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      total == 0 ? 'Set your rhythm' : 'Today is yours to shape',
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        color: AppTheme.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      total == 0
+                          ? 'Create a gentle reminder for something that feels good.'
+                          : '$completed of $total activities complete',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: AppTheme.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(width: spacing),
+              SizedBox(
+                width: 86,
+                height: 86,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    CircularProgressIndicator(
+                      value: total == 0 ? 0 : progress,
+                      strokeWidth: 8,
+                      strokeCap: StrokeCap.round,
+                      backgroundColor: Colors.white,
+                      valueColor: const AlwaysStoppedAnimation(
+                        AppTheme.lavender,
+                      ),
+                    ),
+                    Center(
+                      child: Icon(
+                        total > 0 && completed == total
+                            ? Icons.favorite_rounded
+                            : Icons.spa_rounded,
+                        color: AppTheme.lavender,
+                        size: 29,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
           );
         },
@@ -277,14 +297,18 @@ class _ExploreAction extends StatelessWidget {
     required this.width,
     required this.icon,
     required this.label,
+    required this.caption,
     required this.color,
+    required this.iconColor,
     required this.onTap,
   });
 
   final double width;
   final IconData icon;
   final String label;
+  final String caption;
   final Color color;
+  final Color iconColor;
   final VoidCallback onTap;
 
   @override
@@ -293,18 +317,28 @@ class _ExploreAction extends StatelessWidget {
       width: width,
       child: SelfcareCard(
         color: color,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+        padding: const EdgeInsets.all(14),
         onTap: onTap,
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, color: AppTheme.ink),
-            const SizedBox(width: 9),
-            Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelLarge,
+            Icon(icon, color: iconColor, size: 24),
+            const SizedBox(height: 10),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                color: AppTheme.ink,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              caption,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: AppTheme.muted,
               ),
             ),
           ],

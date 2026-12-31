@@ -23,6 +23,7 @@ class _RemindersPageState extends State<RemindersPage> {
   Widget build(BuildContext context) {
     final controller = context.watch<SelfcareController>();
     final now = DateTime.now();
+    final missedCount = controller.missedAt(now).length;
     final reminders = controller.reminders.where((reminder) {
       return switch (_filter) {
         _ReminderFilter.all => true,
@@ -35,12 +36,11 @@ class _RemindersPageState extends State<RemindersPage> {
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => showReminderEditor(context),
-        backgroundColor: AppTheme.lavender,
-        foregroundColor: Colors.white,
         icon: const Icon(Icons.add_rounded),
         label: const Text('New activity'),
       ),
       body: ResponsiveContent(
+        maxWidth: 900,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -52,7 +52,7 @@ class _RemindersPageState extends State<RemindersPage> {
             const SizedBox(height: 20),
             _SummaryStrip(
               total: controller.reminders.length,
-              missed: controller.missedAt(now).length,
+              missed: missedCount,
               completed: controller.completedCount,
             ),
             const SizedBox(height: 14),
@@ -63,12 +63,20 @@ class _RemindersPageState extends State<RemindersPage> {
                 ),
               ),
               icon: const Icon(Icons.notifications_active_outlined),
-              label: const Text('Review missed alerts'),
-              style: TextButton.styleFrom(foregroundColor: AppTheme.lavender),
+              label: Text(
+                missedCount > 0
+                    ? 'Review missed alerts ($missedCount)'
+                    : 'Review missed alerts',
+              ),
+              style: TextButton.styleFrom(
+                foregroundColor:
+                    missedCount > 0 ? AppTheme.peachInk : AppTheme.lavender,
+              ),
             ),
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,
+              runSpacing: 8,
               children: [
                 _FilterChip(
                   label: 'All',
@@ -117,14 +125,79 @@ class _RemindersPageState extends State<RemindersPage> {
                     reminder: reminder,
                     onComplete: (complete) =>
                         _setComplete(controller, reminder.id, complete),
+                    onReschedule: () => _reschedule(controller, reminder),
                     onDelete: () => _confirmDelete(reminder.id),
                   ),
                 ),
               ),
-            const SizedBox(height: 72),
+            const SizedBox(height: 76),
           ],
         ),
       ),
+    );
+  }
+
+  Future<void> _setComplete(
+    SelfcareController controller,
+    String id,
+    bool complete,
+  ) async {
+    try {
+      await controller.setReminderComplete(id, complete);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not update activity: $error')),
+        );
+      }
+      return;
+    }
+
+    if (complete && controller.snapshot.soundsEnabled) {
+      try {
+        await const SystemSoundPlayer().playClick(enabled: true);
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Activity saved, but sound failed: $error')),
+          );
+        }
+      }
+    }
+  }
+
+  Future<void> _reschedule(
+    SelfcareController controller,
+    ActivityReminder reminder,
+  ) async {
+    final today = DateTime.now();
+    final firstDate = DateTime(today.year, today.month, today.day);
+    final initialDate =
+        reminder.dueAt.isBefore(firstDate) ? firstDate : reminder.dueAt;
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initialDate,
+      firstDate: firstDate,
+      lastDate: firstDate.add(const Duration(days: 365)),
+    );
+    if (!mounted || date == null) return;
+
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(reminder.dueAt),
+    );
+    if (!mounted || time == null) return;
+
+    final nextDue = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      time.hour,
+      time.minute,
+    );
+    await _runAction(
+      () => controller.rescheduleReminder(reminder.id, nextDue),
+      'Could not reschedule activity',
     );
   }
 
@@ -164,35 +237,6 @@ class _RemindersPageState extends State<RemindersPage> {
         ).showSnackBar(SnackBar(content: Text('$message: $error')));
       }
     }
-
-    Future<void> _setComplete(
-      SelfcareController controller,
-      String id,
-      bool complete,
-    ) async {
-      try {
-        await controller.setReminderComplete(id, complete);
-      } catch (error) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Could not update activity: $error')),
-          );
-        }
-        return;
-      }
-
-      if (complete && controller.snapshot.soundsEnabled) {
-        try {
-          await const SystemSoundPlayer().playClick(enabled: true);
-        } catch (error) {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Activity saved, but sound failed: $error')),
-            );
-          }
-        }
-      }
-    }
   }
 }
 
@@ -213,12 +257,16 @@ class _SummaryStrip extends StatelessWidget {
       children: [
         _SummaryValue(label: 'Activities', value: '$total'),
         const SizedBox(width: 10),
-        _SummaryValue(label: 'Done', value: '$completed'),
+        _SummaryValue(
+          label: 'Done',
+          value: '$completed',
+          color: AppTheme.mint,
+        ),
         const SizedBox(width: 10),
         _SummaryValue(
           label: 'Missed',
           value: '$missed',
-          color: missed > 0 ? const Color(0xFFFFEEE7) : AppTheme.mint,
+          color: missed > 0 ? AppTheme.peach : AppTheme.lavenderSoft,
         ),
       ],
     );
@@ -240,16 +288,26 @@ class _SummaryValue extends StatelessWidget {
   Widget build(BuildContext context) {
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 13),
+        padding: const EdgeInsets.symmetric(vertical: 14),
         decoration: BoxDecoration(
           color: color,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(20),
         ),
         child: Column(
           children: [
-            Text(value, style: Theme.of(context).textTheme.titleLarge),
+            Text(
+              value,
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                color: AppTheme.ink,
+              ),
+            ),
             const SizedBox(height: 2),
-            Text(label, style: Theme.of(context).textTheme.bodySmall),
+            Text(
+              label,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: AppTheme.muted,
+              ),
+            ),
           ],
         ),
       ),
@@ -275,12 +333,14 @@ class _FilterChip extends StatelessWidget {
       selected: selected,
       onSelected: (_) => onTap(),
       selectedColor: AppTheme.lavenderSoft,
-      backgroundColor: Colors.white,
+      backgroundColor: AppTheme.cardColor(context),
       labelStyle: TextStyle(
         color: selected ? AppTheme.lavender : AppTheme.muted,
         fontWeight: FontWeight.w700,
       ),
-      side: BorderSide.none,
+      side: BorderSide(
+        color: selected ? Colors.transparent : AppTheme.cardBorderColor(context),
+      ),
     );
   }
 }
@@ -289,11 +349,13 @@ class _ReminderTile extends StatelessWidget {
   const _ReminderTile({
     required this.reminder,
     required this.onComplete,
+    required this.onReschedule,
     required this.onDelete,
   });
 
   final ActivityReminder reminder;
   final ValueChanged<bool> onComplete;
+  final VoidCallback onReschedule;
   final VoidCallback onDelete;
 
   @override
@@ -310,7 +372,7 @@ class _ReminderTile extends StatelessWidget {
           Checkbox(
             value: reminder.isComplete,
             onChanged: (value) => onComplete(value ?? false),
-            activeColor: const Color(0xFF58A881),
+            activeColor: AppTheme.mintInk,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(6),
             ),
@@ -326,7 +388,7 @@ class _ReminderTile extends StatelessWidget {
                     decoration: reminder.isComplete
                         ? TextDecoration.lineThrough
                         : null,
-                    color: reminder.isComplete ? AppTheme.muted : AppTheme.ink,
+                    color: reminder.isComplete ? AppTheme.muted : null,
                   ),
                 ),
                 const SizedBox(height: 3),
@@ -334,7 +396,7 @@ class _ReminderTile extends StatelessWidget {
                   missed && !reminder.isComplete ? 'Missed · $subtitle' : subtitle,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: missed && !reminder.isComplete
-                        ? const Color(0xFFCC7354)
+                        ? AppTheme.peachInk
                         : AppTheme.muted,
                   ),
                 ),
@@ -344,10 +406,18 @@ class _ReminderTile extends StatelessWidget {
           PopupMenuButton<String>(
             tooltip: 'Activity options',
             onSelected: (value) {
+              if (value == 'reschedule') onReschedule();
               if (value == 'delete') onDelete();
             },
             itemBuilder: (context) => const [
-              PopupMenuItem(value: 'delete', child: Text('Remove activity')),
+              PopupMenuItem(
+                value: 'reschedule',
+                child: Text('Reschedule'),
+              ),
+              PopupMenuItem(
+                value: 'delete',
+                child: Text('Remove activity'),
+              ),
             ],
           ),
         ],
