@@ -6,8 +6,8 @@ import { ApiError } from '../../errors/api_error.js';
 import { hashSessionToken } from '../../middleware/auth.js';
 import {
   ensureObjectBody,
+  requireDisplayName,
   requireEmail,
-  requireNonEmptyString,
   requirePassword,
 } from '../../middleware/validate.js';
 import { hashPassword, verifyPassword } from './password.js';
@@ -18,7 +18,8 @@ function mapUser(row) {
     email: row.email,
     displayName: row.display_name,
     soundsEnabled: Boolean(row.sounds_enabled),
-    createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
+    createdAt:
+      row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
   };
 }
 
@@ -32,7 +33,7 @@ async function createSession(pool, userId, ttlDays) {
     [userId, tokenHash, expiresAt.toISOString()],
   );
 
-  return { token, expiresAt: expiresAt.toISOString() };
+  return { token, tokenType: 'Bearer', expiresAt: expiresAt.toISOString() };
 }
 
 export function createAuthRouter({ pool, requireAuth, sessionTtlDays = 30 }) {
@@ -40,28 +41,46 @@ export function createAuthRouter({ pool, requireAuth, sessionTtlDays = 30 }) {
 
   router.post('/register', async (request, response) => {
     const body = ensureObjectBody(request.body);
+    const displayName = requireDisplayName(
+      body.displayName ?? body.name,
+      'displayName',
+    );
     const email = requireEmail(body.email);
-    const password = requirePassword(body.password);
-    const displayName = body.displayName
-      ? requireNonEmptyString(body.displayName, 'displayName', { maxLength: 80 })
-      : 'SelfCare Explorer';
+    const password = requirePassword(body.password, 'password', {
+      requireComplexity: true,
+    });
 
-    const existing = await pool.query('SELECT id FROM users WHERE email = $1', [
-      email,
-    ]);
+    const existing = await pool.query(
+      'SELECT id FROM users WHERE LOWER(email) = $1',
+      [email],
+    );
     if (existing.rows.length > 0) {
-      throw ApiError.conflict('An account with this email already exists.', 'EMAIL_EXISTS');
+      throw ApiError.conflict(
+        'An account with this email already exists.',
+        'EMAIL_EXISTS',
+      );
     }
 
     const passwordHash = await hashPassword(password);
-    const inserted = await pool.query(
-      `
-        INSERT INTO users (email, display_name, password_hash)
-        VALUES ($1, $2, $3)
-        RETURNING id, email, display_name, sounds_enabled, created_at
-      `,
-      [email, displayName, passwordHash],
-    );
+    let inserted;
+    try {
+      inserted = await pool.query(
+        `
+          INSERT INTO users (email, display_name, password_hash)
+          VALUES ($1, $2, $3)
+          RETURNING id, email, display_name, sounds_enabled, created_at
+        `,
+        [email, displayName, passwordHash],
+      );
+    } catch (error) {
+      if (error?.code === '23505') {
+        throw ApiError.conflict(
+          'An account with this email already exists.',
+          'EMAIL_EXISTS',
+        );
+      }
+      throw error;
+    }
 
     const user = mapUser(inserted.rows[0]);
     const session = await createSession(pool, inserted.rows[0].id, sessionTtlDays);
@@ -69,6 +88,7 @@ export function createAuthRouter({ pool, requireAuth, sessionTtlDays = 30 }) {
     response.status(201).json({
       data: {
         token: session.token,
+        tokenType: session.tokenType,
         expiresAt: session.expiresAt,
         user,
       },
@@ -84,7 +104,7 @@ export function createAuthRouter({ pool, requireAuth, sessionTtlDays = 30 }) {
       `
         SELECT id, email, display_name, password_hash, sounds_enabled, created_at
         FROM users
-        WHERE email = $1
+        WHERE LOWER(email) = $1
       `,
       [email],
     );
@@ -99,6 +119,7 @@ export function createAuthRouter({ pool, requireAuth, sessionTtlDays = 30 }) {
     response.status(200).json({
       data: {
         token: session.token,
+        tokenType: session.tokenType,
         expiresAt: session.expiresAt,
         user: mapUser(row),
       },

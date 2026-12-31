@@ -69,11 +69,13 @@ Health endpoints return `{ "status": "ok" }` directly. `DELETE` and `/auth/logou
 
 ### Auth
 - `POST /api/v1/auth/register` (Public, `201`)
-  - Body: `{ "email": "user@example.com", "password": "password123", "displayName": "Asha" }`
-  - Response: `{ "data": { "token": "...", "expiresAt": "...", "user": { "id", "email", "displayName", "soundsEnabled", "createdAt" } } }`
+  - Body: `{ "displayName": "Asha", "email": "user@example.com", "password": "Password1" }`
+  - Rules: `displayName` 2–80 chars (also accepts `name`), valid case-insensitive unique email, password 8–128 chars with at least one letter and one number. Returns `409 EMAIL_EXISTS` on duplicate account (including concurrent unique-constraint races).
+  - Passwords are hashed server-side with versioned `scrypt` (`scrypt$16384$8$1$<salt>$<hash>`) and verified using `crypto.timingSafeEqual`. Only SHA-256 hashes of opaque session tokens are stored in `sessions`.
+  - Response: `{ "data": { "token": "...", "tokenType": "Bearer", "expiresAt": "...", "user": { "id", "email", "displayName", "soundsEnabled", "createdAt" } } }`
 - `POST /api/v1/auth/login` (Public, `200`)
-  - Body: `{ "email": "user@example.com", "password": "password123" }`
-  - Response: `{ "data": { "token": "...", "expiresAt": "...", "user": { ... } } }`
+  - Body: `{ "email": "user@example.com", "password": "Password1" }`
+  - Response: `{ "data": { "token": "...", "tokenType": "Bearer", "expiresAt": "...", "user": { ... } } }`
 - `POST /api/v1/auth/logout` (Auth, `204`)
 - `GET /api/v1/auth/me` (Auth, `200`) — `{ "data": { "user": { ... } } }`
 

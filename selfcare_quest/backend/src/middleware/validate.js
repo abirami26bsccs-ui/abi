@@ -51,7 +51,11 @@ export function requireEmail(value, fieldName = 'email') {
   return normalized;
 }
 
-export function requirePassword(value, fieldName = 'password') {
+export function requirePassword(
+  value,
+  fieldName = 'password',
+  { requireComplexity = false } = {},
+) {
   if (typeof value !== 'string' || value.length < 8) {
     throw ApiError.badRequest('Validation failed.', [
       { field: fieldName, message: 'Must be at least 8 characters.' },
@@ -62,7 +66,32 @@ export function requirePassword(value, fieldName = 'password') {
       { field: fieldName, message: 'Must be at most 128 characters.' },
     ]);
   }
+  if (requireComplexity) {
+    const errors = [];
+    if (!/[A-Za-z]/.test(value)) {
+      errors.push({ field: fieldName, message: 'Must include at least one letter.' });
+    }
+    if (!/\d/.test(value)) {
+      errors.push({ field: fieldName, message: 'Must include at least one number.' });
+    }
+    if (value.trim().length === 0) {
+      errors.push({ field: fieldName, message: 'Must not be only whitespace.' });
+    }
+    if (errors.length > 0) {
+      throw ApiError.badRequest('Validation failed.', errors);
+    }
+  }
   return value;
+}
+
+export function requireDisplayName(value, fieldName = 'displayName') {
+  const trimmed = requireNonEmptyString(value, fieldName, { maxLength: 80 });
+  if (trimmed.length < 2) {
+    throw ApiError.badRequest('Validation failed.', [
+      { field: fieldName, message: 'Must be at least 2 characters.' },
+    ]);
+  }
+  return trimmed;
 }
 
 export function requireIsoDate(value, fieldName) {

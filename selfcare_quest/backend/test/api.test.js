@@ -28,8 +28,12 @@ function createMemoryPool() {
     async query(rawSql, params = []) {
       const sql = rawSql.replace(/\s+/g, ' ').trim();
 
-      if (sql.startsWith('SELECT id FROM users WHERE email = $1')) {
-        return { rows: users.filter((u) => u.email === params[0]).map((u) => ({ id: u.id })) };
+      if (sql.startsWith('SELECT id FROM users WHERE LOWER(email) = $1')) {
+        return {
+          rows: users
+            .filter((u) => u.email.toLowerCase() === params[0])
+            .map((u) => ({ id: u.id })),
+        };
       }
 
       if (sql.startsWith('INSERT INTO users')) {
@@ -46,8 +50,8 @@ function createMemoryPool() {
         return { rows: [user] };
       }
 
-      if (sql.includes('FROM users WHERE email = $1')) {
-        return { rows: users.filter((u) => u.email === params[0]) };
+      if (sql.includes('FROM users WHERE LOWER(email) = $1')) {
+        return { rows: users.filter((u) => u.email.toLowerCase() === params[0]) };
       }
 
       if (sql.startsWith('INSERT INTO sessions')) {
