@@ -73,6 +73,13 @@ void main() {
     await tester.tap(find.text('Proof of care'));
     await tester.pumpAndSettle();
     expect(find.text('Capture a moment'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Profile setup'));
+    await tester.tap(find.text('Profile setup'));
+    await tester.pumpAndSettle();
+    expect(find.text('Set up your profile'), findsOneWidget);
   });
 }
 
@@ -160,8 +167,37 @@ class _MemoryRepository implements SelfcareRepository {
   Future<void> updateProfile({
     required String displayName,
     required String email,
+    String? timezone,
+    String? wakeTime,
+    String? sleepTime,
+    bool? notificationsEnabled,
+    bool? exactAlarmsEnabled,
   }) async {
-    snapshot = snapshot.copyWith(displayName: displayName, email: email);
+    snapshot = snapshot.copyWith(
+      displayName: displayName,
+      email: email,
+      timezone: timezone ?? snapshot.timezone,
+      wakeTime: wakeTime ?? snapshot.wakeTime,
+      sleepTime: sleepTime ?? snapshot.sleepTime,
+      notificationsEnabled:
+          notificationsEnabled ?? snapshot.notificationsEnabled,
+      exactAlarmsEnabled: exactAlarmsEnabled ?? snapshot.exactAlarmsEnabled,
+    );
+  }
+
+  @override
+  Future<String> uploadAvatar({
+    required Uint8List bytes,
+    required String extension,
+  }) async {
+    final avatarPath = 'avatar.$extension';
+    snapshot = snapshot.copyWith(avatarPath: avatarPath);
+    return avatarPath;
+  }
+
+  @override
+  Future<void> deleteAvatar(String? currentAvatarPath) async {
+    snapshot = snapshot.copyWith(clearAvatar: true);
   }
 
   @override

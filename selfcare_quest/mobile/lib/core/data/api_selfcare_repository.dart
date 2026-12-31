@@ -40,7 +40,12 @@ class ApiSelfcareRepository implements SelfcareRepository {
       final id = json['id'] as String;
       final mimeType = json['mimeType'] as String? ?? 'image/jpeg';
       final imageUrl = json['imageUrl'] as String;
-      final localPath = await _cacheProofImage(id, mimeType, imageUrl);
+      final localPath = await _cacheImage(
+        folder: 'proof_cache',
+        fileStem: id,
+        mimeType: mimeType,
+        imageUrl: imageUrl,
+      );
       proofs.add(
         ProofEntry(
           id: id,
@@ -49,6 +54,22 @@ class ApiSelfcareRepository implements SelfcareRepository {
           createdAt: DateTime.parse(json['createdAt'] as String),
         ),
       );
+    }
+
+    String? avatarPath;
+    final avatarUrl = profile['avatarUrl'] as String?;
+    if (avatarUrl != null && avatarUrl.isNotEmpty) {
+      try {
+        final avatarBytes = await _client.getBytes(avatarUrl);
+        avatarPath = await _writeCachedFile(
+          folder: 'avatar_cache',
+          fileStem: 'profile_avatar',
+          extension: 'jpg',
+          bytes: avatarBytes,
+        );
+      } catch (_) {
+        avatarPath = null;
+      }
     }
 
     final claimedRewardIds = (rewards['items'] as List<dynamic>? ?? const [])
@@ -62,7 +83,13 @@ class ApiSelfcareRepository implements SelfcareRepository {
       proofs: proofs,
       displayName: profile['displayName'] as String? ?? 'SelfCare Explorer',
       email: profile['email'] as String? ?? '',
+      avatarPath: avatarPath,
+      timezone: profile['timezone'] as String? ?? 'UTC',
+      wakeTime: profile['wakeTime'] as String? ?? '07:00',
+      sleepTime: profile['sleepTime'] as String? ?? '22:30',
       soundsEnabled: profile['soundsEnabled'] as bool? ?? true,
+      notificationsEnabled: profile['notificationsEnabled'] as bool? ?? true,
+      exactAlarmsEnabled: profile['exactAlarmsEnabled'] as bool? ?? false,
       claimedRewardIds: claimedRewardIds,
     );
   }
@@ -121,7 +148,12 @@ class ApiSelfcareRepository implements SelfcareRepository {
       },
     ) as Map<String, dynamic>;
     final id = data['id'] as String;
-    final cachedPath = await _writeCachedProof(id, safeExtension, bytes);
+    final cachedPath = await _writeCachedFile(
+      folder: 'proof_cache',
+      fileStem: id,
+      extension: safeExtension,
+      bytes: bytes,
+    );
     return ProofEntry(
       id: id,
       title: data['title'] as String,
@@ -144,14 +176,56 @@ class ApiSelfcareRepository implements SelfcareRepository {
   Future<void> updateProfile({
     required String displayName,
     required String email,
+    String? timezone,
+    String? wakeTime,
+    String? sleepTime,
+    bool? notificationsEnabled,
+    bool? exactAlarmsEnabled,
   }) async {
     await _client.patch(
       '/profile',
       body: {
         'displayName': displayName.trim(),
         if (email.trim().isNotEmpty) 'email': email.trim(),
+        if (timezone != null) 'timezone': timezone.trim(),
+        if (wakeTime != null) 'wakeTime': wakeTime,
+        if (sleepTime != null) 'sleepTime': sleepTime,
+        if (notificationsEnabled != null)
+          'notificationsEnabled': notificationsEnabled,
+        if (exactAlarmsEnabled != null)
+          'exactAlarmsEnabled': exactAlarmsEnabled,
       },
     );
+  }
+
+  @override
+  Future<String> uploadAvatar({
+    required Uint8List bytes,
+    required String extension,
+  }) async {
+    final safeExtension = extension.toLowerCase();
+    await _client.put(
+      '/profile/avatar',
+      body: {
+        'extension': safeExtension,
+        'contentBase64': base64Encode(bytes),
+      },
+    );
+    return _writeCachedFile(
+      folder: 'avatar_cache',
+      fileStem: 'profile_avatar',
+      extension: safeExtension,
+      bytes: bytes,
+    );
+  }
+
+  @override
+  Future<void> deleteAvatar(String? currentAvatarPath) async {
+    await _client.delete('/profile/avatar');
+    if (currentAvatarPath != null) {
+      final file = File(currentAvatarPath);
+      if (await file.exists()) await file.delete();
+    }
   }
 
   @override
@@ -175,31 +249,38 @@ class ApiSelfcareRepository implements SelfcareRepository {
     );
   }
 
-  Future<String> _cacheProofImage(
-    String id,
-    String mimeType,
-    String imageUrl,
-  ) async {
+  Future<String> _cacheImage({
+    required String folder,
+    required String fileStem,
+    required String mimeType,
+    required String imageUrl,
+  }) async {
     final extension = switch (mimeType) {
       'image/png' => 'png',
       'image/webp' => 'webp',
       _ => 'jpg',
     };
     final bytes = await _client.getBytes(imageUrl);
-    return _writeCachedProof(id, extension, bytes);
+    return _writeCachedFile(
+      folder: folder,
+      fileStem: fileStem,
+      extension: extension,
+      bytes: bytes,
+    );
   }
 
-  Future<String> _writeCachedProof(
-    String id,
-    String extension,
-    Uint8List bytes,
-  ) async {
+  Future<String> _writeCachedFile({
+    required String folder,
+    required String fileStem,
+    required String extension,
+    required Uint8List bytes,
+  }) async {
     final supportDir = await getApplicationSupportDirectory();
     final cacheDir = Directory(
-      path.join(supportDir.path, 'selfcare_quest', 'proof_cache'),
+      path.join(supportDir.path, 'selfcare_quest', folder),
     );
     await cacheDir.create(recursive: true);
-    final filePath = path.join(cacheDir.path, '$id.$extension');
+    final filePath = path.join(cacheDir.path, '$fileStem.$extension');
     await File(filePath).writeAsBytes(bytes, flush: true);
     return filePath;
   }

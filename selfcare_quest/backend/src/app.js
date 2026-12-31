@@ -56,7 +56,10 @@ export function createApp({
   );
   const defaultJsonParser = express.json({ limit: '100kb' });
   app.use((request, response, next) => {
-    if (request.method === 'POST' && request.path === '/api/v1/proofs') {
+    const isLargeUpload =
+      (request.method === 'POST' && request.path === '/api/v1/proofs') ||
+      (request.method === 'PUT' && request.path === '/api/v1/profile/avatar');
+    if (isLargeUpload) {
       return next();
     }
     return defaultJsonParser(request, response, next);
@@ -96,7 +99,14 @@ export function createApp({
       onPasswordResetRequested,
     }),
   );
-  v1.use('/profile', createProfileRouter({ pool, requireAuth }));
+  v1.use(
+    '/profile',
+    createProfileRouter({
+      pool,
+      requireAuth,
+      proofStorageDir: resolvedProofDir,
+    }),
+  );
   v1.use('/reminders', createRemindersRouter({ pool, requireAuth }));
   v1.use('/habits', createHabitsRouter({ pool, requireAuth }));
   v1.use('/quests', createQuestsRouter({ pool }));

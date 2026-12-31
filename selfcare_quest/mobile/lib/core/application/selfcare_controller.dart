@@ -124,6 +124,11 @@ class SelfcareController extends ChangeNotifier {
   Future<void> updateProfile({
     required String displayName,
     required String email,
+    String? timezone,
+    String? wakeTime,
+    String? sleepTime,
+    bool? notificationsEnabled,
+    bool? exactAlarmsEnabled,
   }) async {
     final cleanName = displayName.trim();
     if (cleanName.isEmpty) {
@@ -137,13 +142,43 @@ class SelfcareController extends ChangeNotifier {
     await _repository.updateProfile(
       displayName: cleanName,
       email: cleanEmail,
+      timezone: timezone,
+      wakeTime: wakeTime,
+      sleepTime: sleepTime,
+      notificationsEnabled: notificationsEnabled,
+      exactAlarmsEnabled: exactAlarmsEnabled,
     );
     _update(
       _snapshot.copyWith(
         displayName: cleanName,
         email: cleanEmail.isEmpty ? _snapshot.email : cleanEmail,
+        timezone: timezone ?? _snapshot.timezone,
+        wakeTime: wakeTime ?? _snapshot.wakeTime,
+        sleepTime: sleepTime ?? _snapshot.sleepTime,
+        notificationsEnabled:
+            notificationsEnabled ?? _snapshot.notificationsEnabled,
+        exactAlarmsEnabled: exactAlarmsEnabled ?? _snapshot.exactAlarmsEnabled,
       ),
     );
+  }
+
+  Future<void> uploadAvatar({
+    required Uint8List bytes,
+    required String extension,
+  }) async {
+    if (bytes.isEmpty) {
+      throw ArgumentError.value(bytes, 'bytes', 'The selected image is empty.');
+    }
+    final path = await _repository.uploadAvatar(
+      bytes: bytes,
+      extension: extension,
+    );
+    _update(_snapshot.copyWith(avatarPath: path));
+  }
+
+  Future<void> removeAvatar() async {
+    await _repository.deleteAvatar(_snapshot.avatarPath);
+    _update(_snapshot.copyWith(clearAvatar: true));
   }
 
   Future<void> setSoundsEnabled(bool enabled) async {

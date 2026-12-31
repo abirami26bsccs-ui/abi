@@ -8,10 +8,17 @@ import 'package:provider/provider.dart';
 
 import '../../../app/theme/app_theme.dart';
 import '../../../core/application/selfcare_controller.dart';
+import '../../../core/presentation/widgets/permission_guidance.dart';
 import '../../../core/presentation/widgets/selfcare_ui.dart';
+import '../../../platform/permissions/app_permission.dart';
 
 class ProofUploadPage extends StatefulWidget {
-  const ProofUploadPage({super.key});
+  const ProofUploadPage({
+    this.permissionService = const MethodChannelPermissionService(),
+    super.key,
+  });
+
+  final PermissionService permissionService;
 
   @override
   State<ProofUploadPage> createState() => _ProofUploadPageState();
@@ -221,6 +228,19 @@ class _ProofUploadPageState extends State<ProofUploadPage> {
       ),
     );
     if (!mounted || source == null) return;
+
+    final permission = source == ImageSource.camera
+        ? AppPermission.camera
+        : AppPermission.photos;
+    final granted = await ensurePermissionWithGuidance(
+      context,
+      permissionService: widget.permissionService,
+      permission: permission,
+      featureReason: source == ImageSource.camera
+          ? 'Camera access lets you capture a photo of your self-care moment.'
+          : 'Photo library access lets you pick an existing photo for this moment.',
+    );
+    if (!granted || !mounted) return;
 
     try {
       final image = await _picker.pickImage(

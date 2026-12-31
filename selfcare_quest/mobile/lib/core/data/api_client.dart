@@ -62,6 +62,19 @@ class ApiClient {
     );
   }
 
+  Future<dynamic> put(
+    String path, {
+    Object? body,
+    bool authenticated = true,
+  }) {
+    return _requestWithRefresh(
+      'PUT',
+      path,
+      body: body,
+      authenticated: authenticated,
+    );
+  }
+
   Future<void> delete(
     String path, {
     bool authenticated = true,

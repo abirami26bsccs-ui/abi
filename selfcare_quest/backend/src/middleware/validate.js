@@ -126,3 +126,27 @@ export function requireBoolean(value, fieldName) {
   }
   return value;
 }
+
+export function requireTimeOfDay(value, fieldName) {
+  if (
+    typeof value !== 'string' ||
+    !/^([01]\d|2[0-3]):[0-5]\d$/.test(value.trim())
+  ) {
+    throw ApiError.badRequest('Validation failed.', [
+      { field: fieldName, message: 'Must be formatted as 24-hour HH:MM.' },
+    ]);
+  }
+  return value.trim();
+}
+
+export function requireTimezone(value, fieldName = 'timezone') {
+  const normalized = requireNonEmptyString(value, fieldName, { maxLength: 64 });
+  try {
+    Intl.DateTimeFormat(undefined, { timeZone: normalized });
+  } catch {
+    throw ApiError.badRequest('Validation failed.', [
+      { field: fieldName, message: 'Must be a valid IANA timezone name.' },
+    ]);
+  }
+  return normalized;
+}

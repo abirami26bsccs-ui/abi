@@ -92,8 +92,11 @@ Health endpoints return `{ "status": "ok" }` directly. `DELETE` and `/auth/logou
 - `GET /api/v1/auth/me` (Auth, `200`) — `{ "data": { "user": { ... } } }`
 
 ### Profile (Auth)
-- `GET /api/v1/profile` (`200`) — `{ "data": { "id", "email", "displayName", "soundsEnabled", "updatedAt" } }`
-- `PATCH /api/v1/profile` (`200`) — Partial update: `{ "displayName"?, "email"?, "soundsEnabled"? }`
+- `GET /api/v1/profile` (`200`) — `{ "data": { "id", "email", "displayName", "avatarUrl", "timezone", "wakeTime", "sleepTime", "soundsEnabled", "notificationsEnabled", "exactAlarmsEnabled", "updatedAt" } }`
+- `PATCH /api/v1/profile` (`200`) — Partial update (`timezone` must be a valid IANA name; `wakeTime`/`sleepTime` must be 24-hour `HH:MM`)
+- `PUT /api/v1/profile/avatar` (`200`) — `{ "extension": "jpg|jpeg|png|webp", "contentBase64": "..." }` (max `2 MB` decoded)
+- `GET /api/v1/profile/avatar` (`200` / `404`) — Authenticated binary image stream
+- `DELETE /api/v1/profile/avatar` (`204`) — Removes the user's profile avatar
 
 ### Reminders (Auth)
 - `GET /api/v1/reminders` (`200`) — Optional query `?status=upcoming|completed|missed`

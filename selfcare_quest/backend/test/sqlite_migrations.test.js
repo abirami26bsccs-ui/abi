@@ -34,6 +34,7 @@ test('applies all SQLite migrations idempotently with zero seeded rows', async (
       '002_activities_and_scheduling.sql',
       '003_progression_and_achievements.sql',
       '004_password_reset_tokens.sql',
+      '005_profile_setup.sql',
     ]);
 
     const second = await applySqliteMigrations(db);

@@ -112,14 +112,12 @@ class LocalSelfcareRepository implements SelfcareRepository {
       );
     }
     final id = DateTime.now().microsecondsSinceEpoch.toString();
-    final supportDirectory = await getApplicationSupportDirectory();
-    final proofDirectory = Directory(
-      path.join(supportDirectory.path, 'selfcare_quest', 'proofs'),
+    final filePath = await _writeImageFile(
+      folder: 'proofs',
+      fileStem: id,
+      extension: safeExtension,
+      bytes: bytes,
     );
-    await proofDirectory.create(recursive: true);
-
-    final filePath = path.join(proofDirectory.path, '$id.$safeExtension');
-    await File(filePath).writeAsBytes(bytes, flush: true);
 
     final proof = ProofEntry(
       id: id,
@@ -151,14 +149,59 @@ class LocalSelfcareRepository implements SelfcareRepository {
   Future<void> updateProfile({
     required String displayName,
     required String email,
+    String? timezone,
+    String? wakeTime,
+    String? sleepTime,
+    bool? notificationsEnabled,
+    bool? exactAlarmsEnabled,
   }) async {
     final snapshot = await load();
     await _save(
       snapshot.copyWith(
         displayName: displayName.trim(),
         email: email.trim(),
+        timezone: timezone ?? snapshot.timezone,
+        wakeTime: wakeTime ?? snapshot.wakeTime,
+        sleepTime: sleepTime ?? snapshot.sleepTime,
+        notificationsEnabled:
+            notificationsEnabled ?? snapshot.notificationsEnabled,
+        exactAlarmsEnabled: exactAlarmsEnabled ?? snapshot.exactAlarmsEnabled,
       ),
     );
+  }
+
+  @override
+  Future<String> uploadAvatar({
+    required Uint8List bytes,
+    required String extension,
+  }) async {
+    final safeExtension = extension.toLowerCase();
+    if (!_supportedExtensions.contains(safeExtension)) {
+      throw ArgumentError.value(
+        extension,
+        'extension',
+        'Choose a JPEG, PNG, or WebP image.',
+      );
+    }
+    final filePath = await _writeImageFile(
+      folder: 'avatars',
+      fileStem: 'profile_avatar',
+      extension: safeExtension,
+      bytes: bytes,
+    );
+    final snapshot = await load();
+    await _save(snapshot.copyWith(avatarPath: filePath));
+    return filePath;
+  }
+
+  @override
+  Future<void> deleteAvatar(String? currentAvatarPath) async {
+    final snapshot = await load();
+    await _save(snapshot.copyWith(clearAvatar: true));
+    if (currentAvatarPath != null) {
+      final file = File(currentAvatarPath);
+      if (await file.exists()) await file.delete();
+    }
   }
 
   @override
@@ -175,5 +218,22 @@ class LocalSelfcareRepository implements SelfcareRepository {
         claimedRewardIds: {...snapshot.claimedRewardIds, rewardId},
       ),
     );
+  }
+
+  Future<String> _writeImageFile({
+    required String folder,
+    required String fileStem,
+    required String extension,
+    required Uint8List bytes,
+  }) async {
+    final supportDirectory = await getApplicationSupportDirectory();
+    final targetDirectory = Directory(
+      path.join(supportDirectory.path, 'selfcare_quest', folder),
+    );
+    await targetDirectory.create(recursive: true);
+
+    final filePath = path.join(targetDirectory.path, '$fileStem.$extension');
+    await File(filePath).writeAsBytes(bytes, flush: true);
+    return filePath;
   }
 }

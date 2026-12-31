@@ -5,9 +5,15 @@ class JourneySnapshot {
   const JourneySnapshot({
     this.reminders = const [],
     this.proofs = const [],
-    this.displayName = 'Selfcare Explorer',
+    this.displayName = 'SelfCare Explorer',
     this.email = '',
+    this.avatarPath,
+    this.timezone = 'UTC',
+    this.wakeTime = '07:00',
+    this.sleepTime = '22:30',
     this.soundsEnabled = true,
+    this.notificationsEnabled = true,
+    this.exactAlarmsEnabled = false,
     this.claimedRewardIds = const {},
   });
 
@@ -15,7 +21,13 @@ class JourneySnapshot {
   final List<ProofEntry> proofs;
   final String displayName;
   final String email;
+  final String? avatarPath;
+  final String timezone;
+  final String wakeTime;
+  final String sleepTime;
   final bool soundsEnabled;
+  final bool notificationsEnabled;
+  final bool exactAlarmsEnabled;
   final Set<String> claimedRewardIds;
 
   JourneySnapshot copyWith({
@@ -23,7 +35,14 @@ class JourneySnapshot {
     List<ProofEntry>? proofs,
     String? displayName,
     String? email,
+    String? avatarPath,
+    bool clearAvatar = false,
+    String? timezone,
+    String? wakeTime,
+    String? sleepTime,
     bool? soundsEnabled,
+    bool? notificationsEnabled,
+    bool? exactAlarmsEnabled,
     Set<String>? claimedRewardIds,
   }) {
     return JourneySnapshot(
@@ -31,7 +50,13 @@ class JourneySnapshot {
       proofs: List.unmodifiable(proofs ?? this.proofs),
       displayName: displayName ?? this.displayName,
       email: email ?? this.email,
+      avatarPath: clearAvatar ? null : (avatarPath ?? this.avatarPath),
+      timezone: timezone ?? this.timezone,
+      wakeTime: wakeTime ?? this.wakeTime,
+      sleepTime: sleepTime ?? this.sleepTime,
       soundsEnabled: soundsEnabled ?? this.soundsEnabled,
+      notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
+      exactAlarmsEnabled: exactAlarmsEnabled ?? this.exactAlarmsEnabled,
       claimedRewardIds: Set.unmodifiable(
         claimedRewardIds ?? this.claimedRewardIds,
       ),
@@ -43,7 +68,13 @@ class JourneySnapshot {
     'proofs': proofs.map((proof) => proof.toJson()).toList(),
     'displayName': displayName,
     'email': email,
+    'avatarPath': avatarPath,
+    'timezone': timezone,
+    'wakeTime': wakeTime,
+    'sleepTime': sleepTime,
     'soundsEnabled': soundsEnabled,
+    'notificationsEnabled': notificationsEnabled,
+    'exactAlarmsEnabled': exactAlarmsEnabled,
     'claimedRewardIds': claimedRewardIds.toList(),
   };
 
@@ -59,9 +90,15 @@ class JourneySnapshot {
       proofs: (json['proofs'] as List<dynamic>? ?? const [])
           .map((value) => ProofEntry.fromJson(value as Map<String, dynamic>))
           .toList(growable: false),
-      displayName: json['displayName'] as String? ?? 'Selfcare Explorer',
+      displayName: json['displayName'] as String? ?? 'SelfCare Explorer',
       email: json['email'] as String? ?? '',
+      avatarPath: json['avatarPath'] as String?,
+      timezone: json['timezone'] as String? ?? 'UTC',
+      wakeTime: json['wakeTime'] as String? ?? '07:00',
+      sleepTime: json['sleepTime'] as String? ?? '22:30',
       soundsEnabled: json['soundsEnabled'] as bool? ?? true,
+      notificationsEnabled: json['notificationsEnabled'] as bool? ?? true,
+      exactAlarmsEnabled: json['exactAlarmsEnabled'] as bool? ?? false,
       claimedRewardIds: Set.unmodifiable(
         (json['claimedRewardIds'] as List<dynamic>? ?? const []).cast<String>(),
       ),

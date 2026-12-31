@@ -35,7 +35,19 @@ abstract interface class SelfcareRepository {
   Future<void> updateProfile({
     required String displayName,
     required String email,
+    String? timezone,
+    String? wakeTime,
+    String? sleepTime,
+    bool? notificationsEnabled,
+    bool? exactAlarmsEnabled,
   });
+
+  Future<String> uploadAvatar({
+    required Uint8List bytes,
+    required String extension,
+  });
+
+  Future<void> deleteAvatar(String? currentAvatarPath);
 
   Future<void> setSoundsEnabled(bool enabled);
 

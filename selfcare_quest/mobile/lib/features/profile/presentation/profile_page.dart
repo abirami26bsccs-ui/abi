@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -9,6 +11,7 @@ import '../../proofs/presentation/proof_upload_page.dart';
 import '../../rewards/domain/entities/reward.dart';
 import '../../rewards/presentation/rewards_page.dart';
 import '../../sound_settings/presentation/sound_settings_page.dart';
+import 'profile_setup_page.dart';
 
 class ProfilePage extends StatelessWidget {
   const ProfilePage({this.onSignOut, super.key});
@@ -41,17 +44,28 @@ class ProfilePage extends StatelessWidget {
               color: AppTheme.lavenderSoft,
               child: Row(
                 children: [
-                  CircleAvatar(
-                    radius: 34,
-                    backgroundColor: Colors.white,
-                    child: Text(
-                      initial,
-                      style: const TextStyle(
-                        color: AppTheme.lavender,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 25,
-                      ),
-                    ),
+                  Builder(
+                    builder: (context) {
+                      final avatarPath = profile.avatarPath;
+                      final hasAvatar =
+                          avatarPath != null && File(avatarPath).existsSync();
+                      return CircleAvatar(
+                        radius: 34,
+                        backgroundColor: Colors.white,
+                        backgroundImage:
+                            hasAvatar ? FileImage(File(avatarPath)) : null,
+                        child: hasAvatar
+                            ? null
+                            : Text(
+                                initial,
+                                style: const TextStyle(
+                                  color: AppTheme.lavender,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 25,
+                                ),
+                              ),
+                      );
+                    },
                   ),
                   const SizedBox(width: 16),
                   Expanded(
@@ -73,12 +87,19 @@ class ProfilePage extends StatelessWidget {
                             color: AppTheme.muted,
                           ),
                         ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '${profile.timezone} · ${profile.wakeTime}–${profile.sleepTime}',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: AppTheme.muted,
+                          ),
+                        ),
                       ],
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Edit profile',
-                    onPressed: () => _editProfile(context),
+                    tooltip: 'Profile setup',
+                    onPressed: () => _open(context, const ProfileSetupPage()),
                     icon: const Icon(Icons.edit_outlined),
                     color: AppTheme.lavender,
                   ),
@@ -131,6 +152,14 @@ class ProfilePage extends StatelessWidget {
             const SizedBox(height: 22),
             const SectionTitle(title: 'Your preferences'),
             const SizedBox(height: 12),
+            _ProfileLink(
+              icon: Icons.tune_rounded,
+              title: 'Profile setup',
+              subtitle:
+                  '${profile.notificationsEnabled ? 'Notifications on' : 'Notifications off'} · ${profile.exactAlarmsEnabled ? 'Exact alarms on' : 'Standard alarms'}',
+              onTap: () => _open(context, const ProfileSetupPage()),
+            ),
+            const SizedBox(height: 10),
             _ProfileLink(
               icon: Icons.graphic_eq_rounded,
               title: 'Sound settings',
@@ -198,115 +227,6 @@ class ProfilePage extends StatelessWidget {
   void _open(BuildContext context, Widget page) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (context) => page),
-    );
-  }
-
-  Future<void> _editProfile(BuildContext context) async {
-    final controller = context.read<SelfcareController>();
-    final updated = await showDialog<({String displayName, String email})>(
-      context: context,
-      builder: (dialogContext) => _EditProfileDialog(
-        initialName: controller.snapshot.displayName,
-        initialEmail: controller.snapshot.email,
-      ),
-    );
-    if (updated == null || !context.mounted) return;
-    try {
-      await controller.updateProfile(
-        displayName: updated.displayName,
-        email: updated.email,
-      );
-    } catch (error) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not update profile: $error')),
-        );
-      }
-    }
-  }
-}
-
-class _EditProfileDialog extends StatefulWidget {
-  const _EditProfileDialog({
-    required this.initialName,
-    required this.initialEmail,
-  });
-
-  final String initialName;
-  final String initialEmail;
-
-  @override
-  State<_EditProfileDialog> createState() => _EditProfileDialogState();
-}
-
-class _EditProfileDialogState extends State<_EditProfileDialog> {
-  final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _nameController;
-  late final TextEditingController _emailController;
-
-  @override
-  void initState() {
-    super.initState();
-    _nameController = TextEditingController(text: widget.initialName);
-    _emailController = TextEditingController(text: widget.initialEmail);
-  }
-
-  @override
-  void dispose() {
-    _nameController.dispose();
-    _emailController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Edit your profile'),
-      content: Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextFormField(
-              controller: _nameController,
-              autofocus: true,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(labelText: 'Name'),
-              validator: (value) =>
-                  value == null || value.trim().isEmpty ? 'Add your name' : null,
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _emailController,
-              keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(
-                labelText: 'Email (optional)',
-              ),
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) return null;
-                return value.contains('@') ? null : 'Enter a valid email';
-              },
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () {
-            if (_formKey.currentState!.validate()) {
-              Navigator.pop(context, (
-                displayName: _nameController.text,
-                email: _emailController.text,
-              ));
-            }
-          },
-          child: const Text('Save'),
-        ),
-      ],
     );
   }
 }

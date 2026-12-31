@@ -41,6 +41,7 @@ test('runMigrations skips already applied files and applies new ones transaction
   assert.deepEqual(applied, [
     '002_api_features.sql',
     '003_auth_refresh_and_reset.sql',
+    '004_profile_setup.sql',
   ]);
   assert.equal(queries[0].sql, 'BEGIN');
   assert.ok(queries[1].sql.includes('CREATE TABLE IF NOT EXISTS sessions'));
