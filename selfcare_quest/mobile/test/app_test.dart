@@ -6,6 +6,8 @@ import 'package:selfcare_quest/app/selfcare_quest_app.dart';
 import 'package:selfcare_quest/core/application/selfcare_controller.dart';
 import 'package:selfcare_quest/core/domain/journey_snapshot.dart';
 import 'package:selfcare_quest/core/domain/selfcare_repository.dart';
+import 'package:selfcare_quest/features/proofs/domain/entities/proof_entry.dart';
+import 'package:selfcare_quest/features/reminders/domain/entities/activity_reminder.dart';
 
 void main() {
   testWidgets('navigates across all SelfCareQuest screens with live state', (
@@ -46,24 +48,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Profile'), findsWidgets);
 
+    await tester.ensureVisible(find.text('Rewards'));
     await tester.tap(find.text('Rewards'));
     await tester.pumpAndSettle();
     expect(find.text('Your rewards'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('Missed alerts'));
     await tester.tap(find.text('Missed alerts'));
     await tester.pumpAndSettle();
     expect(find.text('A fresh start'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('Sound settings'));
     await tester.tap(find.text('Sound settings'));
     await tester.pumpAndSettle();
     expect(find.text('Sound effects'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('Proof of care'));
     await tester.tap(find.text('Proof of care'));
     await tester.pumpAndSettle();
     expect(find.text('Capture a moment'), findsOneWidget);
@@ -72,22 +78,101 @@ void main() {
 
 class _MemoryRepository implements SelfcareRepository {
   JourneySnapshot snapshot = const JourneySnapshot();
+  int _nextId = 1;
 
   @override
   Future<JourneySnapshot> load() async => snapshot;
 
   @override
-  Future<void> save(JourneySnapshot value) async {
-    snapshot = value;
+  Future<ActivityReminder> createReminder({
+    required String title,
+    required DateTime dueAt,
+  }) async {
+    final reminder = ActivityReminder(
+      id: '${_nextId++}',
+      title: title,
+      dueAt: dueAt,
+    );
+    snapshot = snapshot.copyWith(reminders: [...snapshot.reminders, reminder]);
+    return reminder;
   }
 
   @override
-  Future<String> storeProof({
+  Future<ActivityReminder> updateReminder({
     required String id,
-    required Uint8List bytes,
-    required String extension,
-  }) async => '$id.$extension';
+    String? title,
+    DateTime? dueAt,
+    bool? completed,
+  }) async {
+    late ActivityReminder updated;
+    final next = snapshot.reminders.map((reminder) {
+      if (reminder.id != id) return reminder;
+      updated = ActivityReminder(
+        id: reminder.id,
+        title: title ?? reminder.title,
+        dueAt: dueAt ?? reminder.dueAt,
+        completedAt: completed == null
+            ? reminder.completedAt
+            : completed
+                ? DateTime.now()
+                : null,
+      );
+      return updated;
+    }).toList(growable: false);
+    snapshot = snapshot.copyWith(reminders: next);
+    return updated;
+  }
 
   @override
-  Future<void> deleteProofFile(String filePath) async {}
+  Future<void> deleteReminder(String id) async {
+    snapshot = snapshot.copyWith(
+      reminders: snapshot.reminders.where((r) => r.id != id).toList(),
+    );
+  }
+
+  @override
+  Future<ProofEntry> uploadProof({
+    required String title,
+    required Uint8List bytes,
+    required String extension,
+  }) async {
+    final proof = ProofEntry(
+      id: '${_nextId++}',
+      title: title,
+      filePath: 'proof.$extension',
+      createdAt: DateTime.now(),
+    );
+    snapshot = snapshot.copyWith(proofs: [...snapshot.proofs, proof]);
+    return proof;
+  }
+
+  @override
+  Future<void> deleteProof({
+    required String id,
+    required String filePath,
+  }) async {
+    snapshot = snapshot.copyWith(
+      proofs: snapshot.proofs.where((p) => p.id != id).toList(),
+    );
+  }
+
+  @override
+  Future<void> updateProfile({
+    required String displayName,
+    required String email,
+  }) async {
+    snapshot = snapshot.copyWith(displayName: displayName, email: email);
+  }
+
+  @override
+  Future<void> setSoundsEnabled(bool enabled) async {
+    snapshot = snapshot.copyWith(soundsEnabled: enabled);
+  }
+
+  @override
+  Future<void> claimReward(String rewardId) async {
+    snapshot = snapshot.copyWith(
+      claimedRewardIds: {...snapshot.claimedRewardIds, rewardId},
+    );
+  }
 }

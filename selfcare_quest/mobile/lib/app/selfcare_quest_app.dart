@@ -2,25 +2,66 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/application/selfcare_controller.dart';
+import '../features/auth/domain/repositories/auth_repository.dart';
+import '../features/auth/presentation/auth_gate_page.dart';
 import '../features/shell/presentation/main_shell.dart';
 import 'theme/app_theme.dart';
 
 class SelfcareQuestApp extends StatefulWidget {
-  const SelfcareQuestApp({required this.controller, super.key});
+  const SelfcareQuestApp({
+    required this.controller,
+    this.authRepository,
+    super.key,
+  });
 
   final SelfcareController controller;
+  final AuthRepository? authRepository;
 
   @override
   State<SelfcareQuestApp> createState() => _SelfcareQuestAppState();
 }
 
 class _SelfcareQuestAppState extends State<SelfcareQuestApp> {
-  late Future<void> _startup;
+  late Future<bool> _startup;
 
   @override
   void initState() {
     super.initState();
-    _startup = widget.controller.initialize();
+    _startup = _bootstrap();
+  }
+
+  Future<bool> _bootstrap() async {
+    final authRepository = widget.authRepository;
+    if (authRepository != null) {
+      final user = await authRepository.currentUser();
+      if (user == null) return false;
+    }
+    await widget.controller.initialize();
+    return true;
+  }
+
+  Future<void> _onAuthenticated() async {
+    setState(() {
+      _startup = _initializeAuthenticated();
+    });
+    await _startup;
+  }
+
+  Future<bool> _initializeAuthenticated() async {
+    await widget.controller.initialize();
+    return true;
+  }
+
+  Future<void> _signOut() async {
+    final authRepository = widget.authRepository;
+    if (authRepository == null) return;
+    await authRepository.signOut();
+    widget.controller.reset();
+    if (mounted) {
+      setState(() {
+        _startup = Future<bool>.value(false);
+      });
+    }
   }
 
   @override
@@ -33,21 +74,27 @@ class _SelfcareQuestAppState extends State<SelfcareQuestApp> {
         theme: AppTheme.light,
         darkTheme: AppTheme.dark,
         themeMode: ThemeMode.light,
-        home: FutureBuilder<void>(
+        home: FutureBuilder<bool>(
           future: _startup,
           builder: (context, snapshot) {
             if (snapshot.hasError) {
               return _StartupError(
                 error: snapshot.error!,
-                onRetry: () => setState(
-                  () => _startup = widget.controller.initialize(),
-                ),
+                onRetry: () => setState(() => _startup = _bootstrap()),
               );
             }
             if (snapshot.connectionState != ConnectionState.done) {
               return const _StartupScreen();
             }
-            return const MainShell();
+            if (snapshot.data == false && widget.authRepository != null) {
+              return AuthGatePage(
+                authRepository: widget.authRepository!,
+                onAuthenticated: _onAuthenticated,
+              );
+            }
+            return MainShell(
+              onSignOut: widget.authRepository == null ? null : _signOut,
+            );
           },
         ),
       ),

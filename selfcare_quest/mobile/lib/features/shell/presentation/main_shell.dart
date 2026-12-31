@@ -7,7 +7,9 @@ import '../../progress/presentation/progress_page.dart';
 import '../../reminders/presentation/reminders_page.dart';
 
 class MainShell extends StatefulWidget {
-  const MainShell({super.key});
+  const MainShell({this.onSignOut, super.key});
+
+  final Future<void> Function()? onSignOut;
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -29,7 +31,7 @@ class _MainShellState extends State<MainShell> {
       DashboardPage(onSelectTab: _selectTab),
       const RemindersPage(),
       const ProgressPage(),
-      const ProfilePage(),
+      ProfilePage(onSignOut: widget.onSignOut),
     ];
 
     return LayoutBuilder(

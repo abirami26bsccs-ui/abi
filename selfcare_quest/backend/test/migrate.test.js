@@ -10,6 +10,7 @@ import {
 test('discovers SQL migrations from the separated database directory', async () => {
   const files = await listMigrationFiles(resolveMigrationsDir());
   assert.ok(files.includes('001_initial_schema.sql'));
+  assert.ok(files.includes('002_api_features.sql'));
   assert.ok(files.every((name) => name.endsWith('.sql')));
 });
 
@@ -27,7 +28,7 @@ test('runMigrations skips already applied files and applies new ones transaction
   const pool = {
     async query(sql) {
       if (sql.includes('SELECT filename FROM schema_migrations')) {
-        return { rows: [] };
+        return { rows: [{ filename: '001_initial_schema.sql' }] };
       }
       return { rows: [] };
     },
@@ -37,11 +38,11 @@ test('runMigrations skips already applied files and applies new ones transaction
   };
 
   const applied = await runMigrations({ pool });
-  assert.deepEqual(applied, ['001_initial_schema.sql']);
+  assert.deepEqual(applied, ['002_api_features.sql']);
   assert.equal(queries[0].sql, 'BEGIN');
-  assert.ok(queries[1].sql.includes('CREATE TABLE IF NOT EXISTS users'));
+  assert.ok(queries[1].sql.includes('CREATE TABLE IF NOT EXISTS sessions'));
   assert.ok(queries[2].sql.includes('INSERT INTO schema_migrations'));
-  assert.deepEqual(queries[2].params, ['001_initial_schema.sql']);
+  assert.deepEqual(queries[2].params, ['002_api_features.sql']);
   assert.equal(queries[3].sql, 'COMMIT');
   assert.equal(queries[4].sql, 'RELEASE');
 });

@@ -1,17 +1,43 @@
 import 'dart:typed_data';
 
+import '../../features/proofs/domain/entities/proof_entry.dart';
+import '../../features/reminders/domain/entities/activity_reminder.dart';
 import 'journey_snapshot.dart';
 
 abstract interface class SelfcareRepository {
   Future<JourneySnapshot> load();
 
-  Future<void> save(JourneySnapshot snapshot);
+  Future<ActivityReminder> createReminder({
+    required String title,
+    required DateTime dueAt,
+  });
 
-  Future<String> storeProof({
+  Future<ActivityReminder> updateReminder({
     required String id,
+    String? title,
+    DateTime? dueAt,
+    bool? completed,
+  });
+
+  Future<void> deleteReminder(String id);
+
+  Future<ProofEntry> uploadProof({
+    required String title,
     required Uint8List bytes,
     required String extension,
   });
 
-  Future<void> deleteProofFile(String filePath);
+  Future<void> deleteProof({
+    required String id,
+    required String filePath,
+  });
+
+  Future<void> updateProfile({
+    required String displayName,
+    required String email,
+  });
+
+  Future<void> setSoundsEnabled(bool enabled);
+
+  Future<void> claimReward(String rewardId);
 }

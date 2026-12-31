@@ -11,7 +11,9 @@ import '../../rewards/presentation/rewards_page.dart';
 import '../../sound_settings/presentation/sound_settings_page.dart';
 
 class ProfilePage extends StatelessWidget {
-  const ProfilePage({super.key});
+  const ProfilePage({this.onSignOut, super.key});
+
+  final Future<void> Function()? onSignOut;
 
   @override
   Widget build(BuildContext context) {
@@ -155,14 +157,38 @@ class ProfilePage extends StatelessWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      'Your profile, reminders, and photos are stored locally '
-                      'on this device. You stay in control of your journey.',
+                      onSignOut != null
+                          ? 'Your reminders, profile, and proof photos are synced '
+                              'with the SelfCareQuest API.'
+                          : 'Your profile, reminders, and photos are stored locally '
+                              'on this device. You stay in control of your journey.',
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                   ),
                 ],
               ),
             ),
+            if (onSignOut != null) ...[
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    try {
+                      await onSignOut!();
+                    } catch (error) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Could not sign out: $error')),
+                        );
+                      }
+                    }
+                  },
+                  icon: const Icon(Icons.logout_rounded),
+                  label: const Text('Sign out'),
+                ),
+              ),
+            ],
           ],
         ),
       ),

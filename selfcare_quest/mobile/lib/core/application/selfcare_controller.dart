@@ -45,54 +45,47 @@ class SelfcareController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void reset() {
+    _snapshot = const JourneySnapshot();
+    _isInitialized = false;
+    notifyListeners();
+  }
+
   Future<void> addReminder(String title, DateTime dueAt) async {
     final cleanTitle = title.trim();
     if (cleanTitle.isEmpty) {
       throw ArgumentError.value(title, 'title', 'A reminder title is required.');
     }
 
-    final reminder = ActivityReminder(
-      id: DateTime.now().microsecondsSinceEpoch.toString(),
+    final reminder = await _repository.createReminder(
       title: cleanTitle,
       dueAt: dueAt,
     );
-    await _commit(
-      _snapshot.copyWith(reminders: [..._snapshot.reminders, reminder]),
-    );
+    _update(_snapshot.copyWith(reminders: [..._snapshot.reminders, reminder]));
   }
 
   Future<void> setReminderComplete(String id, bool complete) async {
-    var found = false;
-    final reminders = _snapshot.reminders.map((reminder) {
-      if (reminder.id != id) return reminder;
-      found = true;
-      return reminder.withCompletion(complete ? DateTime.now() : null);
-    }).toList(growable: false);
-
-    if (!found) throw StateError('Reminder "$id" no longer exists.');
-    await _commit(_snapshot.copyWith(reminders: reminders));
+    final updated = await _repository.updateReminder(
+      id: id,
+      completed: complete,
+    );
+    _replaceReminder(updated);
   }
 
   Future<void> rescheduleReminder(String id, DateTime dueAt) async {
-    var found = false;
-    final reminders = _snapshot.reminders.map((reminder) {
-      if (reminder.id != id) return reminder;
-      found = true;
-      return reminder.withDueAt(dueAt);
-    }).toList(growable: false);
-
-    if (!found) throw StateError('Reminder "$id" no longer exists.');
-    await _commit(_snapshot.copyWith(reminders: reminders));
+    final updated = await _repository.updateReminder(id: id, dueAt: dueAt);
+    _replaceReminder(updated);
   }
 
   Future<void> removeReminder(String id) async {
-    final reminders = _snapshot.reminders
-        .where((reminder) => reminder.id != id)
-        .toList(growable: false);
-    if (reminders.length == _snapshot.reminders.length) {
-      throw StateError('Reminder "$id" no longer exists.');
-    }
-    await _commit(_snapshot.copyWith(reminders: reminders));
+    await _repository.deleteReminder(id);
+    _update(
+      _snapshot.copyWith(
+        reminders: _snapshot.reminders
+            .where((reminder) => reminder.id != id)
+            .toList(growable: false),
+      ),
+    );
   }
 
   Future<void> addProof({
@@ -108,46 +101,24 @@ class SelfcareController extends ChangeNotifier {
       throw ArgumentError.value(bytes, 'bytes', 'The selected image is empty.');
     }
 
-    final id = DateTime.now().microsecondsSinceEpoch.toString();
-    final filePath = await _repository.storeProof(
-      id: id,
+    final proof = await _repository.uploadProof(
+      title: cleanTitle,
       bytes: bytes,
       extension: extension,
     );
-    final proof = ProofEntry(
-      id: id,
-      title: cleanTitle,
-      filePath: filePath,
-      createdAt: DateTime.now(),
-    );
-    try {
-      await _commit(_snapshot.copyWith(proofs: [..._snapshot.proofs, proof]));
-    } catch (error, stackTrace) {
-      try {
-        await _repository.deleteProofFile(filePath);
-      } catch (cleanupError) {
-        Error.throwWithStackTrace(
-          StateError(
-            'Could not save proof ($error) or remove its temporary file '
-            '($cleanupError).',
-          ),
-          stackTrace,
-        );
-      }
-      Error.throwWithStackTrace(error, stackTrace);
-    }
+    _update(_snapshot.copyWith(proofs: [..._snapshot.proofs, proof]));
   }
 
   Future<void> removeProof(String id) async {
     final proofIndex = _snapshot.proofs.indexWhere((value) => value.id == id);
     if (proofIndex < 0) throw StateError('Proof "$id" no longer exists.');
     final proof = _snapshot.proofs[proofIndex];
-    await _commit(
+    await _repository.deleteProof(id: id, filePath: proof.filePath);
+    _update(
       _snapshot.copyWith(
         proofs: _snapshot.proofs.where((value) => value.id != id).toList(),
       ),
     );
-    await _repository.deleteProofFile(proof.filePath);
   }
 
   Future<void> updateProfile({
@@ -162,13 +133,22 @@ class SelfcareController extends ChangeNotifier {
         'A name is required.',
       );
     }
-    await _commit(
-      _snapshot.copyWith(displayName: cleanName, email: email.trim()),
+    final cleanEmail = email.trim();
+    await _repository.updateProfile(
+      displayName: cleanName,
+      email: cleanEmail,
+    );
+    _update(
+      _snapshot.copyWith(
+        displayName: cleanName,
+        email: cleanEmail.isEmpty ? _snapshot.email : cleanEmail,
+      ),
     );
   }
 
   Future<void> setSoundsEnabled(bool enabled) async {
-    await _commit(_snapshot.copyWith(soundsEnabled: enabled));
+    await _repository.setSoundsEnabled(enabled);
+    _update(_snapshot.copyWith(soundsEnabled: enabled));
   }
 
   Future<void> claimReward(Reward reward) async {
@@ -184,15 +164,22 @@ class SelfcareController extends ChangeNotifier {
     if (_snapshot.claimedRewardIds.contains(reward.id)) {
       throw StateError('This reward has already been claimed.');
     }
-    await _commit(
+    await _repository.claimReward(reward.id);
+    _update(
       _snapshot.copyWith(
         claimedRewardIds: {..._snapshot.claimedRewardIds, reward.id},
       ),
     );
   }
 
-  Future<void> _commit(JourneySnapshot next) async {
-    await _repository.save(next);
+  void _replaceReminder(ActivityReminder updated) {
+    final next = _snapshot.reminders
+        .map((reminder) => reminder.id == updated.id ? updated : reminder)
+        .toList(growable: false);
+    _update(_snapshot.copyWith(reminders: next));
+  }
+
+  void _update(JourneySnapshot next) {
     _snapshot = next;
     notifyListeners();
   }

@@ -2,11 +2,24 @@ import 'dotenv/config';
 
 import { createApp } from './app.js';
 import { env } from './config/env.js';
+import { createLogger } from './config/logger.js';
 import { createPool } from './database/pool.js';
 
+const logger = createLogger({ level: env.logLevel });
 const pool = createPool(env.databaseUrl);
-const server = createApp({ pool, corsOrigins: env.corsOrigins }).listen(env.port, () => {
-  console.info(`Selfcare Quest API listening on port ${env.port}.`);
+const app = createApp({
+  pool,
+  corsOrigins: env.corsOrigins,
+  logger,
+  sessionTtlDays: env.sessionTtlDays,
+  proofStorageDir: env.proofStorageDir,
+});
+
+const server = app.listen(env.port, () => {
+  logger.info('server_started', {
+    port: env.port,
+    nodeEnv: env.nodeEnv,
+  });
 });
 
 let isShuttingDown = false;
@@ -14,18 +27,19 @@ let isShuttingDown = false;
 async function shutdown(signal) {
   if (isShuttingDown) return;
   isShuttingDown = true;
-  console.info(`Received ${signal}; shutting down gracefully.`);
+  logger.info('server_shutdown_started', { signal });
 
   server.close(async (error) => {
     if (error) {
-      console.error('HTTP server shutdown failed:', error);
+      logger.error('http_server_shutdown_failed', { error: error.message });
       process.exitCode = 1;
     }
 
     try {
       await pool.end();
+      logger.info('server_shutdown_completed', { signal });
     } catch (poolError) {
-      console.error('PostgreSQL pool shutdown failed:', poolError);
+      logger.error('postgres_pool_shutdown_failed', { error: poolError.message });
       process.exitCode = 1;
     }
   });

@@ -1,27 +1,60 @@
-const port = Number(process.env.PORT ?? 3000);
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-if (!Number.isInteger(port) || port < 1 || port > 65535) {
-  throw new Error('PORT must be an integer between 1 and 65535.');
+const validNodeEnvs = new Set(['development', 'test', 'production']);
+const validLogLevels = new Set(['debug', 'info', 'warn', 'error', 'silent']);
+
+export function loadEnv(source = process.env) {
+  const port = Number(source.PORT ?? 3000);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('PORT must be an integer between 1 and 65535.');
+  }
+
+  const nodeEnv = source.NODE_ENV ?? 'development';
+  if (!validNodeEnvs.has(nodeEnv)) {
+    throw new Error('NODE_ENV must be development, test, or production.');
+  }
+
+  const databaseUrl = source.DATABASE_URL;
+  if (!databaseUrl) {
+    throw new Error('DATABASE_URL is required.');
+  }
+
+  const logLevel = (
+    source.LOG_LEVEL ?? (nodeEnv === 'test' ? 'silent' : 'info')
+  ).toLowerCase();
+  if (!validLogLevels.has(logLevel)) {
+    throw new Error(
+      'LOG_LEVEL must be one of debug, info, warn, error, or silent.',
+    );
+  }
+
+  const sessionTtlDays = Number(source.SESSION_TTL_DAYS ?? 30);
+  if (!Number.isInteger(sessionTtlDays) || sessionTtlDays < 1 || sessionTtlDays > 365) {
+    throw new Error('SESSION_TTL_DAYS must be an integer between 1 and 365.');
+  }
+
+  const defaultProofDir = fileURLToPath(
+    new URL('../../storage/proofs', import.meta.url),
+  );
+  const proofStorageDir = source.PROOF_STORAGE_DIR
+    ? path.resolve(source.PROOF_STORAGE_DIR)
+    : defaultProofDir;
+
+  const corsOrigins = (source.CORS_ORIGINS ?? '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+  return Object.freeze({
+    port,
+    nodeEnv,
+    databaseUrl,
+    logLevel,
+    sessionTtlDays,
+    proofStorageDir,
+    corsOrigins: new Set(corsOrigins),
+  });
 }
 
-const nodeEnv = process.env.NODE_ENV ?? 'development';
-if (!['development', 'test', 'production'].includes(nodeEnv)) {
-  throw new Error('NODE_ENV must be development, test, or production.');
-}
-
-const databaseUrl = process.env.DATABASE_URL;
-if (!databaseUrl) {
-  throw new Error('DATABASE_URL is required.');
-}
-
-const corsOrigins = (process.env.CORS_ORIGINS ?? '')
-  .split(',')
-  .map((origin) => origin.trim())
-  .filter(Boolean);
-
-export const env = Object.freeze({
-  port,
-  nodeEnv,
-  databaseUrl,
-  corsOrigins: new Set(corsOrigins),
-});
+export const env = loadEnv();

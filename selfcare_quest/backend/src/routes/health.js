@@ -1,5 +1,7 @@
 import { Router } from 'express';
 
+import { ApiError } from '../errors/api_error.js';
+
 export function createHealthRouter(pool) {
   const router = Router();
 
@@ -12,12 +14,9 @@ export function createHealthRouter(pool) {
       await pool.query('SELECT 1');
       response.status(200).json({ status: 'ok', dependencies: { database: 'ok' } });
     } catch (error) {
-      const readinessError = new Error('Database readiness check failed.', {
-        cause: error,
-      });
-      readinessError.statusCode = 503;
-      readinessError.code = 'SERVICE_UNAVAILABLE';
-      next(readinessError);
+      next(
+        ApiError.serviceUnavailable('Database readiness check failed.', error),
+      );
     }
   });
 

@@ -1,0 +1,206 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:path/path.dart' as path;
+import 'package:path_provider/path_provider.dart';
+
+import '../../features/proofs/domain/entities/proof_entry.dart';
+import '../../features/reminders/domain/entities/activity_reminder.dart';
+import '../domain/journey_snapshot.dart';
+import '../domain/selfcare_repository.dart';
+import 'api_client.dart';
+
+class ApiSelfcareRepository implements SelfcareRepository {
+  ApiSelfcareRepository(this._client);
+
+  final ApiClient _client;
+
+  @override
+  Future<JourneySnapshot> load() async {
+    final results = await Future.wait<dynamic>([
+      _client.get('/profile'),
+      _client.get('/reminders'),
+      _client.get('/proofs'),
+      _client.get('/rewards'),
+    ]);
+
+    final profile = results[0] as Map<String, dynamic>;
+    final rawReminders = results[1] as List<dynamic>;
+    final rawProofs = results[2] as List<dynamic>;
+    final rewards = results[3] as Map<String, dynamic>;
+
+    final reminders = rawReminders
+        .map((item) => _reminderFromJson(item as Map<String, dynamic>))
+        .toList(growable: false);
+
+    final proofs = <ProofEntry>[];
+    for (final item in rawProofs) {
+      final json = item as Map<String, dynamic>;
+      final id = json['id'] as String;
+      final mimeType = json['mimeType'] as String? ?? 'image/jpeg';
+      final imageUrl = json['imageUrl'] as String;
+      final localPath = await _cacheProofImage(id, mimeType, imageUrl);
+      proofs.add(
+        ProofEntry(
+          id: id,
+          title: json['title'] as String,
+          filePath: localPath,
+          createdAt: DateTime.parse(json['createdAt'] as String),
+        ),
+      );
+    }
+
+    final claimedRewardIds = (rewards['items'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .where((item) => item['claimed'] == true)
+        .map((item) => item['id'] as String)
+        .toSet();
+
+    return JourneySnapshot(
+      reminders: reminders,
+      proofs: proofs,
+      displayName: profile['displayName'] as String? ?? 'SelfCare Explorer',
+      email: profile['email'] as String? ?? '',
+      soundsEnabled: profile['soundsEnabled'] as bool? ?? true,
+      claimedRewardIds: claimedRewardIds,
+    );
+  }
+
+  @override
+  Future<ActivityReminder> createReminder({
+    required String title,
+    required DateTime dueAt,
+  }) async {
+    final data = await _client.post(
+      '/reminders',
+      body: {
+        'title': title.trim(),
+        'dueAt': dueAt.toUtc().toIso8601String(),
+      },
+    ) as Map<String, dynamic>;
+    return _reminderFromJson(data);
+  }
+
+  @override
+  Future<ActivityReminder> updateReminder({
+    required String id,
+    String? title,
+    DateTime? dueAt,
+    bool? completed,
+  }) async {
+    final data = await _client.patch(
+      '/reminders/$id',
+      body: {
+        if (title != null) 'title': title.trim(),
+        if (dueAt != null) 'dueAt': dueAt.toUtc().toIso8601String(),
+        if (completed != null) 'completed': completed,
+      },
+    ) as Map<String, dynamic>;
+    return _reminderFromJson(data);
+  }
+
+  @override
+  Future<void> deleteReminder(String id) {
+    return _client.delete('/reminders/$id');
+  }
+
+  @override
+  Future<ProofEntry> uploadProof({
+    required String title,
+    required Uint8List bytes,
+    required String extension,
+  }) async {
+    final safeExtension = extension.toLowerCase();
+    final data = await _client.post(
+      '/proofs',
+      body: {
+        'title': title.trim(),
+        'extension': safeExtension,
+        'contentBase64': base64Encode(bytes),
+      },
+    ) as Map<String, dynamic>;
+    final id = data['id'] as String;
+    final cachedPath = await _writeCachedProof(id, safeExtension, bytes);
+    return ProofEntry(
+      id: id,
+      title: data['title'] as String,
+      filePath: cachedPath,
+      createdAt: DateTime.parse(data['createdAt'] as String),
+    );
+  }
+
+  @override
+  Future<void> deleteProof({
+    required String id,
+    required String filePath,
+  }) async {
+    await _client.delete('/proofs/$id');
+    final file = File(filePath);
+    if (await file.exists()) await file.delete();
+  }
+
+  @override
+  Future<void> updateProfile({
+    required String displayName,
+    required String email,
+  }) async {
+    await _client.patch(
+      '/profile',
+      body: {
+        'displayName': displayName.trim(),
+        if (email.trim().isNotEmpty) 'email': email.trim(),
+      },
+    );
+  }
+
+  @override
+  Future<void> setSoundsEnabled(bool enabled) async {
+    await _client.patch('/profile', body: {'soundsEnabled': enabled});
+  }
+
+  @override
+  Future<void> claimReward(String rewardId) async {
+    await _client.post('/rewards/$rewardId/claim');
+  }
+
+  ActivityReminder _reminderFromJson(Map<String, dynamic> json) {
+    return ActivityReminder(
+      id: json['id'] as String,
+      title: json['title'] as String,
+      dueAt: DateTime.parse(json['dueAt'] as String),
+      completedAt: json['completedAt'] == null
+          ? null
+          : DateTime.parse(json['completedAt'] as String),
+    );
+  }
+
+  Future<String> _cacheProofImage(
+    String id,
+    String mimeType,
+    String imageUrl,
+  ) async {
+    final extension = switch (mimeType) {
+      'image/png' => 'png',
+      'image/webp' => 'webp',
+      _ => 'jpg',
+    };
+    final bytes = await _client.getBytes(imageUrl);
+    return _writeCachedProof(id, extension, bytes);
+  }
+
+  Future<String> _writeCachedProof(
+    String id,
+    String extension,
+    Uint8List bytes,
+  ) async {
+    final supportDir = await getApplicationSupportDirectory();
+    final cacheDir = Directory(
+      path.join(supportDir.path, 'selfcare_quest', 'proof_cache'),
+    );
+    await cacheDir.create(recursive: true);
+    final filePath = path.join(cacheDir.path, '$id.$extension');
+    await File(filePath).writeAsBytes(bytes, flush: true);
+    return filePath;
+  }
+}
