@@ -12,8 +12,8 @@ selfcare_quest/
 │   ├── lib/
 │   │   ├── app/             # App composition, routing and theme
 │   │   ├── core/            # Shared primitives and configuration
-│   │   ├── features/        # Feature modules (data/domain/presentation)
-│   │   └── platform/alarm/  # Device alarm channel boundary
+│   │   ├── features/        # Dashboard, reminders, proof, progress, rewards, profile
+│   │   └── platform/        # Separate alarm and sound adapters
 │   └── test/
 └── backend/                # Node.js/Express API
     ├── src/
@@ -30,6 +30,13 @@ domain contracts; data implements those contracts. Device APIs are accessed
 through the platform boundary, never from feature UI or backend code. Database
 drivers and SQL remain inside the backend.
 
+The mobile screens use persisted local data rather than sample content:
+activities can be created/completed/rescheduled, missed alerts are derived from
+due dates, proof photos are selected and stored locally, and progress/rewards
+are calculated from completed activities. Sound preferences are saved on the
+device. The native alarm channel is a separate integration boundary; OS alarm
+delivery still needs platform handlers and permissions before it is enabled.
+
 ## Requirements
 
 - Flutter SDK and Dart SDK compatible with `mobile/pubspec.yaml`
@@ -43,14 +50,17 @@ wrappers for the targets you need from the mobile directory, then run it:
 
 ```powershell
 cd mobile
-flutter create --platforms android,ios,web .
+flutter create --platforms android,ios .
 flutter pub get
 flutter run
 ```
 
-The alarm method-channel boundary is intentionally separate from feature and
-database code. Implement and register native handlers for the target platforms
-before enabling device alarm scheduling.
+The app currently targets Android and iOS for local proof-photo storage. After
+generating iOS files, add the photo-library and camera usage descriptions
+(`NSPhotoLibraryUsageDescription` and `NSCameraUsageDescription`) required by
+`image_picker` to `ios/Runner/Info.plist`. The alarm method-channel boundary is
+intentionally separate from feature and database code. Implement and register
+native handlers for the target platforms before enabling OS alarm delivery.
 
 ## Run the API
 
