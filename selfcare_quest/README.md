@@ -57,38 +57,58 @@ database code. Database drivers and SQL remain inside `backend/` and
 > names, so `mobile/pubspec.yaml` uses `name: selfcare_quest` while the app
 > display name is `SelfCareQuest`.
 
-The mobile client supports local persistence and an API-backed repository.
+The mobile client has a SharedPreferences-backed local repository and an
+API-backed repository. The current app startup selects the API-backed
+repository; it does not yet queue offline mutations or sync a local SQLite
+outbox.
 The Express API stores users, settings, activities, schedules, reminder events,
 completions, proof metadata, and progression in SQLite; uploaded image bytes
 are stored under `PROOF_STORAGE_DIR`. No demo users, activities, or progress
 are inserted by database migrations. Sound preferences may remain device-local
-in the mobile experience. The native alarm channel is a separate integration
-boundary; see `mobile/lib/platform/alarm/README.md` for the Android/iOS handler
-contract.
+in the mobile experience. The native alarm channel currently has only its Dart
+contract and adapter; there is no generated Android wrapper or native alarm
+handler in this repository yet. Do not rely on it for delivered alarms.
 
 ## Requirements
 
-- Flutter SDK and Dart SDK compatible with `mobile/pubspec.yaml`
+- Flutter SDK with Dart `>=3.8.0 <4.0.0`
+- Android Studio or Android command-line tools, Android SDK/platform tools, and
+  a supported JDK for Android builds
 - Node.js 22.5 or newer and npm (`node:sqlite` is built in)
 
 ## Run the mobile client
 
-The Flutter project is kept independent from the backend. Generate platform
-wrappers for the targets you need from the mobile directory, then run it:
+The Flutter project is kept independent from the backend. The Android wrapper is generated from the Flutter project. From the mobile
+directory:
 
 ```powershell
-cd mobile
-flutter create --platforms android,ios .
+cd selfcare_quest\mobile
+flutter doctor -v
+flutter create --platforms android .
 flutter pub get
-flutter run
+flutter analyze
+flutter test
 ```
 
-The app currently targets Android and iOS for local proof-photo storage. After
-generating iOS files, add the photo-library and camera usage descriptions
-(`NSPhotoLibraryUsageDescription` and `NSCameraUsageDescription`) required by
-`image_picker` to `ios/Runner/Info.plist`. The alarm method-channel boundary is
-intentionally separate from feature and database code. Implement and register
-native handlers for the target platforms before enabling OS alarm delivery.
+Start the API in a separate terminal before signing in. Android Emulator
+clients should use `http://10.0.2.2:3000/api/v1`; physical devices need the
+development computer's LAN address and a reachable API port. Supply the URL
+at run/build time:
+
+```powershell
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:3000/api/v1
+```
+
+Use HTTPS for release builds. Do not embed credentials or signing secrets in
+`--dart-define` values. The photo picker/camera permissions are requested when
+the user chooses those actions; review the generated Android manifest and
+plugin setup before release.
+
+The app's alarm adapter has no native Android implementation yet. Android
+exact-alarm permission, notification channel, reboot recovery, and stop/snooze
+actions must be implemented and tested on a device before presenting alarms as
+reliable. Android may defer or suppress alarms due to permission state,
+force-stop, battery policies, and OS version.
 
 ## Run the API
 
@@ -106,6 +126,9 @@ npm run dev
 `schema_migrations`. The server applies pending migrations before listening.
 `SQLITE_DB_PATH` defaults to `../database/sqlite/selfcare_quest.db`; use
 `MIGRATIONS_DIR` only when deploying the migration files elsewhere.
+The monthly progress contract is
+`GET /api/v1/progress/monthly?month=YYYY-MM`; date buckets use the user's saved
+timezone. See `backend/API.md` for request/response details.
 
 The API exposes `GET /api/v1/health/live` for process liveness and
 `GET /api/v1/health/ready` for SQLite readiness. The latter returns HTTP 503
@@ -126,4 +149,23 @@ flutter test
 ```powershell
 cd backend
 npm test
+npm audit --omit=dev
 ```
+
+## Android release APK
+
+After installing the Flutter and Android toolchains, generating the Android
+wrapper, running tests, and implementing/testing the native alarm integration,
+build an APK with the production API URL:
+
+```powershell
+cd selfcare_quest\mobile
+flutter build apk --release --dart-define=API_BASE_URL=https://api.example.com/api/v1
+```
+
+The APK is written to
+`build\app\outputs\flutter-apk\app-release.apk`. Configure Android signing
+through local Gradle properties or a CI secret store; never commit keystores or
+passwords. This repository does not currently include a verified release APK,
+native alarm implementation, offline mutation queue, or recurring schedule
+editor. Verify those features on physical devices before release.

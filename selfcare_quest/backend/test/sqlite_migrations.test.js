@@ -26,6 +26,7 @@ const expectedTables = [
   'user_achievements',
   'password_reset_tokens',
   'reward_claims',
+  'completion_events',
 ];
 
 test('applies all SQLite migrations idempotently with zero seeded rows', async () => {
@@ -39,6 +40,8 @@ test('applies all SQLite migrations idempotently with zero seeded rows', async (
       '004_password_reset_tokens.sql',
       '005_profile_setup.sql',
       '006_backend_api_support.sql',
+      '007_completion_and_proof_workflow.sql',
+      '008_completion_event_history.sql',
     ]);
 
     const second = await applySqliteMigrations(db);
@@ -231,7 +234,7 @@ test('enforces foreign keys, composite ownership, unique constraints, checks, an
 
     // Deleting user cascades owned rows cleanly
     db.prepare('DELETE FROM users WHERE id = ?').run(userA);
-    for (const table of ['refresh_tokens', 'settings', 'activities', 'schedules', 'completions', 'proof_metadata', 'xp_ledger']) {
+    for (const table of ['refresh_tokens', 'settings', 'activities', 'schedules', 'completions', 'proof_metadata', 'xp_ledger', 'completion_events']) {
       const { count } = db.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get();
       assert.equal(count, 0, `Expected ${table} to cascade delete for userA`);
     }

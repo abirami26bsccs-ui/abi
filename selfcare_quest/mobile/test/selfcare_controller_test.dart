@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:selfcare_quest/core/application/selfcare_controller.dart';
 import 'package:selfcare_quest/core/domain/journey_snapshot.dart';
+import 'package:selfcare_quest/core/domain/monthly_progress_report.dart';
 import 'package:selfcare_quest/core/domain/progress_summary.dart';
 import 'package:selfcare_quest/core/domain/selfcare_repository.dart';
 import 'package:selfcare_quest/features/proofs/domain/entities/proof_entry.dart';
@@ -40,6 +41,25 @@ class _MemoryRepository implements SelfcareRepository {
   Future<ProgressSummary> loadProgress() async => snapshot.progress;
 
   @override
+  Future<MonthlyProgressReport> loadMonthlyProgress(DateTime month) async {
+    return MonthlyProgressReport(
+      month: '${month.year}-${month.month.toString().padLeft(2, '0')}',
+      timezone: 'UTC',
+      summary: const MonthlyProgressTotals(
+        completedCount: 0,
+        missedCount: 0,
+        skippedCount: 0,
+        pendingCount: 0,
+        lateCount: 0,
+        points: 0,
+        xpEarned: 0,
+        xpReversed: 0,
+      ),
+      days: const [],
+    );
+  }
+
+  @override
   Future<ActivityReminder> createReminder({
     required String title,
     required DateTime dueAt,
@@ -59,6 +79,8 @@ class _MemoryRepository implements SelfcareRepository {
     String? title,
     DateTime? dueAt,
     bool? completed,
+    String? status,
+    String? method,
   }) async {
     late ActivityReminder updated;
     final next = snapshot.reminders.map((reminder) {
@@ -72,6 +94,13 @@ class _MemoryRepository implements SelfcareRepository {
             : completed
                 ? DateTime.now()
                 : null,
+        status: status ??
+            (completed == null
+                ? reminder.status
+                : completed
+                    ? 'completed'
+                    : 'pending'),
+        completionMethod: method ?? reminder.completionMethod,
       );
       return updated;
     }).toList(growable: false);

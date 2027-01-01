@@ -45,13 +45,53 @@ test('SQLite tenant ownership isolates activities, reminders, proofs, and sessio
       body: JSON.stringify({
         title: 'Private photo',
         extension: 'png',
-        contentBase64: Buffer.from([137, 80, 78, 71]).toString('base64'),
+        contentBase64: Buffer.from([
+          137, 80, 78, 71, 13, 10, 26, 10,
+        ]).toString('base64'),
       }),
     });
     const proof = (await proofResponse.json()).data;
     assert.equal(reminderResponse.status, 201);
     assert.equal(habitResponse.status, 201);
     assert.equal(proofResponse.status, 201);
+
+    const foreignProofResponse = await fetch(`${context.baseUrl}/proofs`, {
+      method: 'POST',
+      headers: headersB,
+      body: JSON.stringify({
+        title: 'Foreign activity proof',
+        extension: 'png',
+        contentBase64: Buffer.from([
+          137, 80, 78, 71, 13, 10, 26, 10,
+        ]).toString('base64'),
+        activityId: habit.id,
+      }),
+    });
+    assert.equal(foreignProofResponse.status, 404);
+
+    const completionId = context.db
+      .prepare(
+        `INSERT INTO completions (user_id, activity_id, reminder_event_id, completed_at)
+         SELECT user_id, activity_id, id, ? FROM reminder_events WHERE id = ?`,
+      )
+      .run(new Date().toISOString(), Number(reminder.id)).lastInsertRowid;
+    const foreignProofForm = new FormData();
+    foreignProofForm.set('title', 'Foreign completion');
+    foreignProofForm.set('completionId', String(completionId));
+    foreignProofForm.set(
+      'image',
+      new Blob(
+        [Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])],
+        { type: 'image/png' },
+      ),
+      'foreign.png',
+    );
+    const foreignProof = await fetch(`${context.baseUrl}/proofs`, {
+      method: 'POST',
+      headers: { Authorization: headersB.Authorization },
+      body: foreignProofForm,
+    });
+    assert.equal(foreignProof.status, 404);
 
     assert.equal(
       (

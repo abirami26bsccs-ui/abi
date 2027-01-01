@@ -2,17 +2,17 @@ import { Router } from 'express';
 
 import { withTransaction } from '../../../../database/sqlite/migrate.js';
 import { ApiError } from '../../errors/api_error.js';
-import { POINTS_PER_ACTIVITY, REWARD_CATALOG } from './rewards.catalog.js';
+import { REWARD_CATALOG } from './rewards.catalog.js';
 
 function getUserPoints(db, userId) {
   const row = db
     .prepare(
-      `SELECT COUNT(*) AS completed_count
-       FROM completions
-       WHERE user_id = ? AND reminder_event_id IS NOT NULL`,
+      `SELECT COALESCE(SUM(delta_xp), 0) AS points
+       FROM xp_ledger
+       WHERE user_id = ?`,
     )
     .get(userId);
-  return Number(row?.completed_count ?? 0) * POINTS_PER_ACTIVITY;
+  return Number(row?.points ?? 0);
 }
 
 export function createRewardsRouter({ db, requireAuth }) {

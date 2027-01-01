@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { randomUUID } from 'node:crypto';
 
 import { withTransaction } from '../../../../database/sqlite/migrate.js';
 import { ApiError } from '../../errors/api_error.js';
@@ -9,6 +10,7 @@ import {
   requireIsoDate,
   requireNonEmptyString,
 } from '../../middleware/validate.js';
+import { appendCompletionEvent } from '../completions/completion_events.js';
 import { POINTS_PER_ACTIVITY } from '../rewards/rewards.catalog.js';
 
 function toIso(value) {
@@ -16,18 +18,32 @@ function toIso(value) {
 }
 
 function mapReminder(row) {
+  const completedAt = toIso(row.completed_at);
+  const skippedAt = toIso(row.skipped_at);
+  const dueAt = toIso(row.scheduled_at);
+  const status = completedAt
+    ? 'completed'
+    : skippedAt
+      ? 'skipped'
+      : new Date(dueAt).getTime() < Date.now()
+        ? 'missed'
+        : 'pending';
   return {
     id: String(row.id),
     title: row.title,
-    dueAt: toIso(row.scheduled_at),
-    completedAt: toIso(row.completed_at),
+    dueAt,
+    completedAt,
+    completionMethod: row.completion_method ?? null,
+    status,
+    isLate: completedAt != null && new Date(completedAt) > new Date(dueAt),
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
   };
 }
 
 const reminderSelect = `
-  SELECT re.id, a.title, re.scheduled_at, c.completed_at,
+  SELECT re.id, a.title, re.scheduled_at, re.skipped_at, c.completed_at,
+         c.completion_method,
          re.created_at, re.updated_at
   FROM reminder_events re
   JOIN activities a ON a.id = re.activity_id AND a.user_id = re.user_id
@@ -55,19 +71,32 @@ export function createRemindersRouter({ db, requireAuth }) {
     const now = new Date().toISOString();
 
     if (status === 'completed') {
-      filterSql = "AND re.status = 'completed'";
+      filterSql = 'AND c.completed_at IS NOT NULL';
     } else if (status === 'missed') {
-      filterSql = "AND re.status <> 'completed' AND re.scheduled_at < ?";
+      filterSql =
+        'AND c.completed_at IS NULL AND re.skipped_at IS NULL AND re.scheduled_at < ?';
     } else if (status === 'upcoming') {
-      filterSql = "AND re.status <> 'completed' AND re.scheduled_at >= ?";
+      filterSql =
+        'AND c.completed_at IS NULL AND re.skipped_at IS NULL AND re.scheduled_at >= ?';
+    } else if (status === 'skipped') {
+      filterSql = 'AND re.skipped_at IS NOT NULL';
+    } else if (status === 'pending') {
+      filterSql =
+        'AND c.completed_at IS NULL AND re.skipped_at IS NULL AND re.scheduled_at >= ?';
     } else if (status !== undefined) {
       throw ApiError.badRequest(
-        'Query parameter "status" must be upcoming, completed, or missed.',
+        'Query parameter "status" must be upcoming, completed, missed, skipped, or pending.',
       );
     }
 
     const params = [request.auth.userId];
-    if (status === 'missed' || status === 'upcoming') params.push(now);
+    if (
+      status === 'missed' ||
+      status === 'upcoming' ||
+      status === 'pending'
+    ) {
+      params.push(now);
+    }
     const rows = db
       .prepare(
         `${reminderSelect}
@@ -83,6 +112,33 @@ export function createRemindersRouter({ db, requireAuth }) {
     const row = getReminder(db, id, request.auth.userId);
     if (!row) throw ApiError.notFound('Reminder not found.');
     response.status(200).json({ data: mapReminder(row) });
+  });
+
+  router.get('/:id/history', async (request, response) => {
+    const id = parsePositiveInt(request.params.id, 'reminder id');
+    const reminder = db
+      .prepare(
+        'SELECT id FROM reminder_events WHERE id = ? AND user_id = ?',
+      )
+      .get(id, request.auth.userId);
+    if (!reminder) throw ApiError.notFound('Reminder not found.');
+
+    const events = db
+      .prepare(
+        `SELECT id, event_type, completion_method, occurred_at, scheduled_at
+         FROM completion_events
+         WHERE reminder_event_id = ? AND user_id = ?
+         ORDER BY occurred_at ASC, id ASC`,
+      )
+      .all(id, request.auth.userId)
+      .map((event) => ({
+        id: String(event.id),
+        status: event.event_type,
+        completionMethod: event.completion_method,
+        occurredAt: event.occurred_at,
+        scheduledAt: event.scheduled_at,
+      }));
+    response.status(200).json({ data: events });
   });
 
   router.post('/', async (request, response) => {
@@ -125,7 +181,8 @@ export function createRemindersRouter({ db, requireAuth }) {
     const body = ensureObjectBody(request.body);
     const activity = db
       .prepare(
-        `SELECT activity_id, schedule_id FROM reminder_events
+        `SELECT activity_id, schedule_id, scheduled_at, skipped_at
+         FROM reminder_events
          WHERE id = ? AND user_id = ?`,
       )
       .get(id, request.auth.userId);
@@ -147,6 +204,36 @@ export function createRemindersRouter({ db, requireAuth }) {
     if (body.completed !== undefined) {
       completed = requireBoolean(body.completed, 'completed');
     }
+    if (body.status !== undefined) {
+      if (!['completed', 'skipped', 'pending'].includes(body.status)) {
+        throw ApiError.badRequest(
+          'Validation failed.',
+          [{ field: 'status', message: 'Must be completed, skipped, or pending.' }],
+        );
+      }
+      const statusCompletion = body.status === 'completed';
+      if (completed !== undefined && completed !== statusCompletion) {
+        throw ApiError.badRequest(
+          'Provide either status or completed, not conflicting values.',
+        );
+      }
+      completed = statusCompletion;
+    }
+    const method = body.method === undefined
+      ? 'tap'
+      : requireNonEmptyString(body.method, 'method', { maxLength: 20 });
+    if (!['tap', 'timer', 'check_in', 'proof'].includes(method)) {
+      throw ApiError.badRequest(
+        'Validation failed.',
+        [{ field: 'method', message: 'Must be tap, timer, check_in, or proof.' }],
+      );
+    }
+    if (body.method !== undefined && completed !== true) {
+      throw ApiError.badRequest('A completion method requires status completed.');
+    }
+    const note = body.note === undefined
+      ? ''
+      : requireNonEmptyString(body.note, 'note', { maxLength: 1000 });
 
     if (updates.length === 0 && dueAt === undefined && completed === undefined) {
       throw ApiError.badRequest(
@@ -186,11 +273,12 @@ export function createRemindersRouter({ db, requireAuth }) {
             const completion = db
               .prepare(
                 `INSERT INTO completions
-                   (user_id, activity_id, reminder_event_id, completed_at)
-                 VALUES (?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-                 RETURNING id`,
+                   (user_id, activity_id, reminder_event_id, completed_at,
+                    completion_method, note)
+                 VALUES (?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), ?, ?)
+                 RETURNING id, completed_at`,
               )
-              .get(request.auth.userId, activity.activity_id, id);
+              .get(request.auth.userId, activity.activity_id, id, method, note);
             db.prepare(
               `INSERT INTO xp_ledger
                  (user_id, completion_id, delta_xp, reason, idempotency_key)
@@ -201,17 +289,30 @@ export function createRemindersRouter({ db, requireAuth }) {
               POINTS_PER_ACTIVITY,
               `reminder:${id}:complete:${completion.id}`,
             );
+            appendCompletionEvent(db, {
+              userId: request.auth.userId,
+              activityId: activity.activity_id,
+              reminderEventId: id,
+              completionId: completion.id,
+              eventType: 'completed',
+              completionMethod: method,
+              occurredAt: completion.completed_at,
+              scheduledAt: dueAt ?? activity.scheduled_at,
+              idempotencyKey: `reminder:${id}:complete:${completion.id}`,
+            });
           }
           db.prepare(
             `UPDATE reminder_events
              SET status = 'completed',
+                 skipped_at = NULL,
                  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
              WHERE id = ? AND user_id = ?`,
           ).run(id, request.auth.userId);
         } else {
           const completion = db
             .prepare(
-              `SELECT id, user_id FROM completions
+              `SELECT id, user_id, completed_at, completion_method
+               FROM completions
                WHERE reminder_event_id = ? AND user_id = ?`,
             )
             .get(id, request.auth.userId);
@@ -226,14 +327,57 @@ export function createRemindersRouter({ db, requireAuth }) {
               -POINTS_PER_ACTIVITY,
               `reminder:${id}:reopen:${completion.id}`,
             );
+            appendCompletionEvent(db, {
+              userId: completion.user_id,
+              activityId: activity.activity_id,
+              reminderEventId: id,
+              completionId: completion.id,
+              eventType: 'reopened',
+              completionMethod: completion.completion_method,
+              occurredAt: new Date().toISOString(),
+              scheduledAt: dueAt ?? activity.scheduled_at,
+              idempotencyKey: `reminder:${id}:reopen:${completion.id}`,
+            });
             db.prepare('DELETE FROM completions WHERE id = ?').run(completion.id);
+          }
+          if (body.status === 'skipped' && activity.skipped_at === null) {
+            const occurredAt = new Date().toISOString();
+            appendCompletionEvent(db, {
+              userId: request.auth.userId,
+              activityId: activity.activity_id,
+              reminderEventId: id,
+              eventType: 'skipped',
+              occurredAt,
+              scheduledAt: dueAt ?? activity.scheduled_at,
+              idempotencyKey: `reminder:${id}:skip:${randomUUID()}`,
+            });
+          } else if (
+            body.status !== 'skipped' &&
+            activity.skipped_at !== null
+          ) {
+            appendCompletionEvent(db, {
+              userId: request.auth.userId,
+              activityId: activity.activity_id,
+              reminderEventId: id,
+              eventType: 'unskipped',
+              occurredAt: new Date().toISOString(),
+              scheduledAt: dueAt ?? activity.scheduled_at,
+              idempotencyKey: `reminder:${id}:unskip:${randomUUID()}`,
+            });
           }
           db.prepare(
             `UPDATE reminder_events
              SET status = 'pending',
+                 skipped_at = CASE WHEN ? THEN COALESCE(skipped_at, ?)
+                                   ELSE NULL END,
                  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
              WHERE id = ? AND user_id = ?`,
-          ).run(id, request.auth.userId);
+          ).run(
+            body.status === 'skipped' ? 1 : 0,
+            new Date().toISOString(),
+            id,
+            request.auth.userId,
+          );
         }
       }
     });

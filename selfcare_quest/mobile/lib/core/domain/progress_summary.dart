@@ -2,6 +2,8 @@ class ProgressSummary {
   const ProgressSummary({
     this.completedCount = 0,
     this.missedCount = 0,
+    this.skippedCount = 0,
+    this.lateCount = 0,
     this.points = 0,
     this.streak = 0,
     this.proofCount = 0,
@@ -10,6 +12,8 @@ class ProgressSummary {
 
   final int completedCount;
   final int missedCount;
+  final int skippedCount;
+  final int lateCount;
   final int points;
   final int streak;
   final int proofCount;
@@ -19,6 +23,8 @@ class ProgressSummary {
     return ProgressSummary(
       completedCount: json['completedCount'] as int,
       missedCount: json['missedCount'] as int,
+      skippedCount: json['skippedCount'] as int? ?? 0,
+      lateCount: json['lateCount'] as int? ?? 0,
       points: json['points'] as int,
       streak: json['streak'] as int,
       proofCount: json['proofCount'] as int,
@@ -31,6 +37,8 @@ class ProgressSummary {
   Map<String, Object?> toJson() => {
     'completedCount': completedCount,
     'missedCount': missedCount,
+    'skippedCount': skippedCount,
+    'lateCount': lateCount,
     'points': points,
     'streak': streak,
     'proofCount': proofCount,

@@ -9,6 +9,7 @@ import '../../features/proofs/domain/entities/proof_entry.dart';
 import '../../features/reminders/domain/entities/activity_reminder.dart';
 import '../../features/rewards/domain/entities/reward.dart';
 import '../domain/journey_snapshot.dart';
+import '../domain/monthly_progress_report.dart';
 import '../domain/progress_summary.dart';
 import '../domain/selfcare_repository.dart';
 import 'api_client.dart';
@@ -111,6 +112,18 @@ class ApiSelfcareRepository implements SelfcareRepository {
   }
 
   @override
+  Future<MonthlyProgressReport> loadMonthlyProgress(DateTime month) async {
+    final monthKey =
+        '${month.year}-${month.month.toString().padLeft(2, '0')}';
+    final data = await _client.get(
+          '/progress/monthly',
+          queryParameters: {'month': monthKey},
+        )
+        as Map<String, dynamic>;
+    return MonthlyProgressReport.fromJson(data);
+  }
+
+  @override
   Future<ActivityReminder> createReminder({
     required String title,
     required DateTime dueAt,
@@ -131,6 +144,8 @@ class ApiSelfcareRepository implements SelfcareRepository {
     String? title,
     DateTime? dueAt,
     bool? completed,
+    String? status,
+    String? method,
   }) async {
     final data = await _client.patch(
       '/reminders/$id',
@@ -138,6 +153,8 @@ class ApiSelfcareRepository implements SelfcareRepository {
         if (title != null) 'title': title.trim(),
         if (dueAt != null) 'dueAt': dueAt.toUtc().toIso8601String(),
         if (completed != null) 'completed': completed,
+        if (status != null) 'status': status,
+        if (method != null) 'method': method,
       },
     ) as Map<String, dynamic>;
     return _reminderFromJson(data);
@@ -155,13 +172,23 @@ class ApiSelfcareRepository implements SelfcareRepository {
     required String extension,
   }) async {
     final safeExtension = extension.toLowerCase();
-    final data = await _client.post(
+    final contentType = switch (safeExtension) {
+      'jpg' || 'jpeg' => 'image/jpeg',
+      'png' => 'image/png',
+      'webp' => 'image/webp',
+      _ => throw ArgumentError.value(
+        extension,
+        'extension',
+        'Choose a JPEG, PNG, or WebP image.',
+      ),
+    };
+    final data = await _client.postMultipart(
       '/proofs',
-      body: {
-        'title': title.trim(),
-        'extension': safeExtension,
-        'contentBase64': base64Encode(bytes),
-      },
+      fields: {'title': title.trim()},
+      fileField: 'image',
+      fileName: 'proof.$safeExtension',
+      contentType: contentType,
+      bytes: bytes,
     ) as Map<String, dynamic>;
     final id = data['id'] as String;
     final cachedPath = await _writeCachedFile(
@@ -262,6 +289,8 @@ class ApiSelfcareRepository implements SelfcareRepository {
       completedAt: json['completedAt'] == null
           ? null
           : DateTime.parse(json['completedAt'] as String),
+      status: json['status'] as String?,
+      completionMethod: json['completionMethod'] as String?,
     );
   }
 

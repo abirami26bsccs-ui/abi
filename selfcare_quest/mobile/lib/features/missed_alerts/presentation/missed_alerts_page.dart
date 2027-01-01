@@ -95,6 +95,13 @@ class MissedAlertsPage extends StatelessWidget {
                             ),
                           ],
                         ),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: () => _skip(context, reminder.id),
+                            child: const Text('Mark as skipped'),
+                          ),
+                        ),
                         const SizedBox(height: 16),
                         Row(
                           children: [
@@ -157,6 +164,14 @@ class MissedAlertsPage extends StatelessWidget {
       context,
       () => context.read<SelfcareController>().setReminderComplete(id, true),
       'Could not complete activity',
+    );
+  }
+
+  Future<void> _skip(BuildContext context, String id) async {
+    await _run(
+      context,
+      () => context.read<SelfcareController>().skipReminder(id),
+      'Could not skip activity',
     );
   }
 

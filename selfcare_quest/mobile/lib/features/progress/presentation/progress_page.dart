@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../app/theme/app_theme.dart';
 import '../../../core/application/selfcare_controller.dart';
+import '../../../core/domain/monthly_progress_report.dart';
 import '../../../core/presentation/widgets/selfcare_ui.dart';
 
 class ProgressPage extends StatelessWidget {
@@ -65,6 +66,34 @@ class ProgressPage extends StatelessWidget {
                   ],
                 );
               },
+            ),
+            const SizedBox(height: 26),
+            _MonthlyProgressPanel(
+              loadReport: controller.loadMonthlyProgress,
+            ),
+            const SizedBox(height: 26),
+            const SectionTitle(title: 'Activity outcomes'),
+            const SizedBox(height: 12),
+            SelfcareCard(
+              child: Row(
+                children: [
+                  _OutcomeCount(
+                    label: 'Missed',
+                    value: progress.missedCount,
+                    color: AppTheme.peachInk,
+                  ),
+                  _OutcomeCount(
+                    label: 'Skipped',
+                    value: progress.skippedCount,
+                    color: AppTheme.muted,
+                  ),
+                  _OutcomeCount(
+                    label: 'Late',
+                    value: progress.lateCount,
+                    color: AppTheme.lavender,
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 26),
             const SectionTitle(title: 'The last seven days'),
@@ -189,6 +218,203 @@ class ProgressPage extends StatelessWidget {
   static String _weekday(int weekday) {
     const labels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
     return labels[weekday - 1];
+  }
+}
+
+class _MonthlyProgressPanel extends StatefulWidget {
+  const _MonthlyProgressPanel({required this.loadReport});
+
+  final Future<MonthlyProgressReport> Function(DateTime month) loadReport;
+
+  @override
+  State<_MonthlyProgressPanel> createState() => _MonthlyProgressPanelState();
+}
+
+class _MonthlyProgressPanelState extends State<_MonthlyProgressPanel> {
+  late DateTime _month;
+  late Future<MonthlyProgressReport> _report;
+
+  @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now();
+    _month = DateTime(now.year, now.month);
+    _report = widget.loadReport(_month);
+  }
+
+  void _changeMonth(int offset) {
+    final next = DateTime(_month.year, _month.month + offset);
+    final now = DateTime.now();
+    if (next.isAfter(DateTime(now.year, now.month))) return;
+    setState(() {
+      _month = next;
+      _report = widget.loadReport(_month);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final monthLabel = MaterialLocalizations.of(context).formatMonthYear(_month);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionTitle(title: 'Monthly report'),
+        const SizedBox(height: 12),
+        SelfcareCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Previous month',
+                    onPressed: () => _changeMonth(-1),
+                    icon: const Icon(Icons.chevron_left_rounded),
+                  ),
+                  Expanded(
+                    child: Text(
+                      monthLabel,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Next month',
+                    onPressed: DateTime.now().year == _month.year &&
+                            DateTime.now().month == _month.month
+                        ? null
+                        : () => _changeMonth(1),
+                    icon: const Icon(Icons.chevron_right_rounded),
+                  ),
+                ],
+              ),
+              FutureBuilder<MonthlyProgressReport>(
+                future: _report,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState != ConnectionState.done) {
+                    return const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 18),
+                      child: LinearProgressIndicator(),
+                    );
+                  }
+                  if (snapshot.hasError) {
+                    return Text(
+                      'Monthly report unavailable: ${snapshot.error}',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: AppTheme.peachInk,
+                      ),
+                    );
+                  }
+
+                  final report = snapshot.requireData;
+                  final totals = report.summary;
+                  if (totals.completedCount == 0 &&
+                      totals.missedCount == 0 &&
+                      totals.skippedCount == 0 &&
+                      totals.pendingCount == 0 &&
+                      totals.points == 0 &&
+                      totals.xpEarned == 0 &&
+                      totals.xpReversed == 0) {
+                    return Text(
+                      'No activity recorded for this month yet. '
+                      'Timezone: ${report.timezone}.',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: AppTheme.muted,
+                      ),
+                    );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${totals.completedCount} completed · '
+                        '${totals.missedCount} missed · '
+                        '${totals.skippedCount} skipped · '
+                        '${totals.pendingCount} pending',
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        '${totals.lateCount} completed late · '
+                        '${totals.xpEarned} XP earned · '
+                        '${totals.xpReversed} XP reversed · '
+                        '${totals.points} net points',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppTheme.muted,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Dates use ${report.timezone}.',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppTheme.muted,
+                        ),
+                      ),
+                      ...report.days
+                          .where(
+                            (day) =>
+                                day.completed > 0 ||
+                                day.missed > 0 ||
+                                day.skipped > 0 ||
+                                day.pending > 0 ||
+                                day.points != 0,
+                          )
+                          .map(
+                            (day) => Padding(
+                              padding: const EdgeInsets.only(top: 10),
+                              child: Text(
+                                '${formatShortDate(day.date)} · '
+                                '${day.completed} completed, ${day.missed} missed, '
+                                '${day.skipped} skipped · ${day.points} points',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ),
+                          ),
+                    ],
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _OutcomeCount extends StatelessWidget {
+  const _OutcomeCount({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  final String label;
+  final int value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Column(
+        children: [
+          Text(
+            '$value',
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            label,
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: AppTheme.muted),
+          ),
+        ],
+      ),
+    );
   }
 }
 

@@ -6,6 +6,7 @@ import '../../features/proofs/domain/entities/proof_entry.dart';
 import '../../features/reminders/domain/entities/activity_reminder.dart';
 import '../../features/rewards/domain/entities/reward.dart';
 import '../domain/journey_snapshot.dart';
+import '../domain/monthly_progress_report.dart';
 import '../domain/selfcare_repository.dart';
 
 class SelfcareController extends ChangeNotifier {
@@ -38,6 +39,9 @@ class SelfcareController extends ChangeNotifier {
     final progress = await _repository.loadProgress();
     _update(_snapshot.copyWith(progress: progress));
   }
+
+  Future<MonthlyProgressReport> loadMonthlyProgress(DateTime month) =>
+      _repository.loadMonthlyProgress(month);
 
   List<ActivityReminder> missedAt(DateTime time) => List.unmodifiable(
     reminders.where((reminder) => reminder.isMissedAt(time)),
@@ -72,6 +76,17 @@ class SelfcareController extends ChangeNotifier {
     final updated = await _repository.updateReminder(
       id: id,
       completed: complete,
+      status: complete ? 'completed' : 'pending',
+      method: complete ? 'tap' : null,
+    );
+    _replaceReminder(updated);
+    await refreshProgress();
+  }
+
+  Future<void> skipReminder(String id) async {
+    final updated = await _repository.updateReminder(
+      id: id,
+      status: 'skipped',
     );
     _replaceReminder(updated);
     await refreshProgress();

@@ -49,6 +49,41 @@ class ApiClient {
     );
   }
 
+  Future<dynamic> postMultipart(
+    String path, {
+    required Map<String, String> fields,
+    required String fileField,
+    required String fileName,
+    required String contentType,
+    required Uint8List bytes,
+    bool authenticated = true,
+  }) async {
+    try {
+      return await _requestMultipart(
+        path,
+        fields: fields,
+        fileField: fileField,
+        fileName: fileName,
+        contentType: contentType,
+        bytes: bytes,
+        authenticated: authenticated,
+      );
+    } on ApiException catch (error) {
+      if (!authenticated || !error.isUnauthorized) rethrow;
+      final refreshed = await refreshAccessToken();
+      if (!refreshed) rethrow;
+      return _requestMultipart(
+        path,
+        fields: fields,
+        fileField: fileField,
+        fileName: fileName,
+        contentType: contentType,
+        bytes: bytes,
+        authenticated: true,
+      );
+    }
+  }
+
   Future<dynamic> patch(
     String path, {
     Object? body,
@@ -238,21 +273,10 @@ class ApiClient {
       }
 
       final response = await request.close().timeout(timeout);
-      if (response.statusCode == HttpStatus.noContent) {
-        return null;
-      }
-
-      final rawBody = await utf8.decoder.bind(response).join();
-      if (response.statusCode >= 400) {
-        throw _parseError(response.statusCode, rawBody);
-      }
-
-      if (rawBody.trim().isEmpty) return null;
-      final decoded = jsonDecode(rawBody);
-      if (decoded is Map<String, dynamic> && decoded.containsKey('data')) {
-        return decoded['data'];
-      }
-      return decoded;
+      return _decodeJsonResponse(
+        response.statusCode,
+        await _readResponseBytes(response),
+      );
     } on TimeoutException {
       throw const ApiException(
         statusCode: 408,
@@ -268,6 +292,95 @@ class ApiClient {
     } finally {
       client.close(force: true);
     }
+  }
+
+  Future<dynamic> _requestMultipart(
+    String path, {
+    required Map<String, String> fields,
+    required String fileField,
+    required String fileName,
+    required String contentType,
+    required Uint8List bytes,
+    required bool authenticated,
+  }) async {
+    final boundary = 'selfcarequest-${DateTime.now().microsecondsSinceEpoch}';
+    final payload = BytesBuilder(copy: false);
+    String safeHeader(String value) =>
+        value.replaceAll(RegExp(r'[\r\n"]'), '');
+
+    for (final entry in fields.entries) {
+      payload.add(
+        utf8.encode(
+          '--$boundary\r\n'
+          'Content-Disposition: form-data; name="${safeHeader(entry.key)}"\r\n'
+          '\r\n'
+          '${entry.value}\r\n',
+        ),
+      );
+    }
+    payload.add(
+      utf8.encode(
+        '--$boundary\r\n'
+        'Content-Disposition: form-data; name="${safeHeader(fileField)}"; '
+        'filename="${safeHeader(fileName)}"\r\n'
+        'Content-Type: ${safeHeader(contentType)}\r\n'
+        '\r\n',
+      ),
+    );
+    payload.add(bytes);
+    payload.add(utf8.encode('\r\n--$boundary--\r\n'));
+
+    final client = _httpClientFactory();
+    try {
+      final request = await client
+          .postUrl(_resolveUri(path, null))
+          .timeout(timeout);
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      request.headers.set(
+        HttpHeaders.contentTypeHeader,
+        'multipart/form-data; boundary=$boundary',
+      );
+      if (authenticated) {
+        final token = await sessionStore.readToken();
+        if (token != null) {
+          request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+        }
+      }
+      final body = payload.takeBytes();
+      request.contentLength = body.length;
+      request.add(body);
+      final response = await request.close().timeout(timeout);
+      return _decodeJsonResponse(
+        response.statusCode,
+        await _readResponseBytes(response),
+      );
+    } on TimeoutException {
+      throw const ApiException(
+        statusCode: 408,
+        code: 'TIMEOUT',
+        message: 'The server took too long to respond.',
+      );
+    } on SocketException catch (error) {
+      throw ApiException(
+        statusCode: 0,
+        code: 'NETWORK_ERROR',
+        message: 'Could not reach the SelfCareQuest server: ${error.message}',
+      );
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  dynamic _decodeJsonResponse(int statusCode, Uint8List bytes) {
+    if (statusCode == HttpStatus.noContent) return null;
+    final rawBody = utf8.decode(bytes, allowMalformed: true);
+    if (statusCode >= 400) throw _parseError(statusCode, rawBody);
+    if (rawBody.trim().isEmpty) return null;
+    final decoded = jsonDecode(rawBody);
+    if (decoded is Map<String, dynamic> && decoded.containsKey('data')) {
+      return decoded['data'];
+    }
+    return decoded;
   }
 
   Uri _resolveUri(String path, Map<String, String>? queryParameters) {

@@ -28,8 +28,11 @@ class _RemindersPageState extends State<RemindersPage> {
       return switch (_filter) {
         _ReminderFilter.all => true,
         _ReminderFilter.upcoming =>
-          !reminder.isComplete && !reminder.isMissedAt(now),
+          !reminder.isComplete &&
+              !reminder.isSkipped &&
+              !reminder.isMissedAt(now),
         _ReminderFilter.completed => reminder.isComplete,
+        _ReminderFilter.skipped => reminder.isSkipped,
       };
     }).toList(growable: false);
 
@@ -95,6 +98,11 @@ class _RemindersPageState extends State<RemindersPage> {
                   onTap: () =>
                       setState(() => _filter = _ReminderFilter.completed),
                 ),
+                _FilterChip(
+                  label: 'Skipped',
+                  selected: _filter == _ReminderFilter.skipped,
+                  onTap: () => setState(() => _filter = _ReminderFilter.skipped),
+                ),
               ],
             ),
             const SizedBox(height: 16),
@@ -105,9 +113,13 @@ class _RemindersPageState extends State<RemindersPage> {
                     : Icons.event_note_rounded,
                 title: _filter == _ReminderFilter.completed
                     ? 'Your wins will show up here'
+                    : _filter == _ReminderFilter.skipped
+                    ? 'No skipped activities'
                     : 'Start with one small intention',
                 message: _filter == _ReminderFilter.completed
                     ? 'Complete an activity and it will be added to your progress.'
+                    : _filter == _ReminderFilter.skipped
+                    ? 'Activities you choose to skip will appear here.'
                     : 'Create a reminder that makes caring for yourself easier.',
                 action: _filter == _ReminderFilter.all
                     ? FilledButton.icon(
@@ -125,6 +137,10 @@ class _RemindersPageState extends State<RemindersPage> {
                     reminder: reminder,
                     onComplete: (complete) =>
                         _setComplete(controller, reminder.id, complete),
+                    onSkip: () => _runAction(
+                      () => controller.skipReminder(reminder.id),
+                      'Could not skip activity',
+                    ),
                     onReschedule: () => _reschedule(controller, reminder),
                     onDelete: () => _confirmDelete(reminder.id),
                   ),
@@ -349,12 +365,14 @@ class _ReminderTile extends StatelessWidget {
   const _ReminderTile({
     required this.reminder,
     required this.onComplete,
+    required this.onSkip,
     required this.onReschedule,
     required this.onDelete,
   });
 
   final ActivityReminder reminder;
   final ValueChanged<bool> onComplete;
+  final VoidCallback onSkip;
   final VoidCallback onReschedule;
   final VoidCallback onDelete;
 
@@ -408,8 +426,13 @@ class _ReminderTile extends StatelessWidget {
             onSelected: (value) {
               if (value == 'reschedule') onReschedule();
               if (value == 'delete') onDelete();
+              if (value == 'skip') onSkip();
             },
             itemBuilder: (context) => const [
+              PopupMenuItem(
+                value: 'skip',
+                child: Text('Mark as skipped'),
+              ),
               PopupMenuItem(
                 value: 'reschedule',
                 child: Text('Reschedule'),
@@ -426,4 +449,4 @@ class _ReminderTile extends StatelessWidget {
   }
 }
 
-enum _ReminderFilter { all, upcoming, completed }
+enum _ReminderFilter { all, upcoming, completed, skipped }

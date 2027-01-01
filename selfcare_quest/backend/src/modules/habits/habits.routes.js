@@ -8,6 +8,8 @@ import {
   requireBoolean,
   requireNonEmptyString,
 } from '../../middleware/validate.js';
+import { appendCompletionEvent } from '../completions/completion_events.js';
+import { POINTS_PER_ACTIVITY } from '../rewards/rewards.catalog.js';
 
 function todayIsoDate() {
   return new Date().toISOString().slice(0, 10);
@@ -116,14 +118,16 @@ export function createHabitsRouter({ db, requireAuth }) {
       }
 
       if (completion === true) {
-        db.prepare(
-          `INSERT INTO completions (user_id, activity_id, completed_at)
-           SELECT ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        const completionRow = db.prepare(
+          `INSERT INTO completions
+             (user_id, activity_id, completed_at, completion_method)
+           SELECT ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), 'tap'
            WHERE NOT EXISTS (
              SELECT 1 FROM completions
              WHERE user_id = ? AND activity_id = ? AND reminder_event_id IS NULL
                AND substr(completed_at, 1, 10) = ?
-           )`,
+           )
+           RETURNING id, completed_at`,
         ).run(
           request.auth.userId,
           id,
@@ -131,12 +135,67 @@ export function createHabitsRouter({ db, requireAuth }) {
           id,
           todayIsoDate(),
         );
+        if (completionRow.changes > 0) {
+          const created = db
+            .prepare(
+              `SELECT id, completed_at FROM completions
+               WHERE user_id = ? AND activity_id = ? AND reminder_event_id IS NULL
+                 AND substr(completed_at, 1, 10) = ?`,
+            )
+            .get(request.auth.userId, id, todayIsoDate());
+          db.prepare(
+            `INSERT INTO xp_ledger
+               (user_id, completion_id, delta_xp, reason, idempotency_key)
+             VALUES (?, ?, ?, 'habit_completed', ?)`,
+          ).run(
+            request.auth.userId,
+            created.id,
+            POINTS_PER_ACTIVITY,
+            `habit:${id}:complete:${created.id}`,
+          );
+          appendCompletionEvent(db, {
+            userId: request.auth.userId,
+            activityId: id,
+            completionId: created.id,
+            eventType: 'completed',
+            completionMethod: 'tap',
+            occurredAt: created.completed_at,
+            idempotencyKey: `habit:${id}:complete:${created.id}`,
+          });
+        }
       } else if (completion === false) {
-        db.prepare(
-          `DELETE FROM completions
-           WHERE user_id = ? AND activity_id = ? AND reminder_event_id IS NULL
-             AND substr(completed_at, 1, 10) = ?`,
-        ).run(request.auth.userId, id, todayIsoDate());
+        const completionRow = db
+          .prepare(
+            `SELECT id, completion_method
+             FROM completions
+             WHERE user_id = ? AND activity_id = ? AND reminder_event_id IS NULL
+               AND substr(completed_at, 1, 10) = ?`,
+          )
+          .get(request.auth.userId, id, todayIsoDate());
+        if (completionRow) {
+          db.prepare(
+            `INSERT INTO xp_ledger
+               (user_id, completion_id, delta_xp, reason, idempotency_key)
+             VALUES (?, ?, ?, 'habit_reopened', ?)`,
+          ).run(
+            request.auth.userId,
+            completionRow.id,
+            -POINTS_PER_ACTIVITY,
+            `habit:${id}:reopen:${completionRow.id}`,
+          );
+          appendCompletionEvent(db, {
+            userId: request.auth.userId,
+            activityId: id,
+            completionId: completionRow.id,
+            eventType: 'reopened',
+            completionMethod: completionRow.completion_method,
+            occurredAt: new Date().toISOString(),
+            idempotencyKey: `habit:${id}:reopen:${completionRow.id}`,
+          });
+          db.prepare('DELETE FROM completions WHERE id = ?').run(
+            completionRow.id,
+          );
+        }
       }
     });
 

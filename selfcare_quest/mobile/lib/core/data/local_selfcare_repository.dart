@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../features/proofs/domain/entities/proof_entry.dart';
 import '../../features/reminders/domain/entities/activity_reminder.dart';
 import '../domain/journey_snapshot.dart';
+import '../domain/monthly_progress_report.dart';
 import '../domain/progress_summary.dart';
 import '../domain/selfcare_repository.dart';
 
@@ -32,6 +33,13 @@ class LocalSelfcareRepository implements SelfcareRepository {
 
   @override
   Future<ProgressSummary> loadProgress() async => (await load()).progress;
+
+  @override
+  Future<MonthlyProgressReport> loadMonthlyProgress(DateTime month) {
+    throw UnsupportedError(
+      'Monthly reports require a server-synced completion history.',
+    );
+  }
 
   Future<void> _save(JourneySnapshot snapshot) async {
     final preferences = await SharedPreferences.getInstance();
@@ -65,6 +73,8 @@ class LocalSelfcareRepository implements SelfcareRepository {
     String? title,
     DateTime? dueAt,
     bool? completed,
+    String? status,
+    String? method,
   }) async {
     final snapshot = await load();
     ActivityReminder? updated;
@@ -79,6 +89,13 @@ class LocalSelfcareRepository implements SelfcareRepository {
             : completed
                 ? DateTime.now()
                 : null,
+        status: status ??
+            (completed == null
+                ? reminder.status
+                : completed
+                    ? 'completed'
+                    : 'pending'),
+        completionMethod: method ?? reminder.completionMethod,
       );
       updated = next;
       return next;

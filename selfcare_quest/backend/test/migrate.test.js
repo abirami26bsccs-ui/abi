@@ -13,6 +13,8 @@ test('backend migration runner discovers canonical SQLite migrations', async () 
   const files = await listMigrationFiles(directory);
   assert.ok(files.includes('001_core_identity_and_settings.sql'));
   assert.ok(files.includes('006_backend_api_support.sql'));
+  assert.ok(files.includes('007_completion_and_proof_workflow.sql'));
+  assert.ok(files.includes('008_completion_event_history.sql'));
   assert.ok(files.every((name) => name.endsWith('.sql')));
 });
 
@@ -20,7 +22,7 @@ test('backend migration runner uses SQLite and applies forward migrations idempo
   const db = openDatabase(':memory:');
   try {
     const applied = await runMigrations(db, resolveMigrationsDir());
-    assert.equal(applied.length, 6);
+    assert.equal(applied.length, 8);
     assert.deepEqual(await runMigrations(db, resolveMigrationsDir()), []);
     assert.ok(
       db
