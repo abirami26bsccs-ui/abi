@@ -12,6 +12,7 @@ import {
 } from '../../middleware/validate.js';
 import { appendCompletionEvent } from '../completions/completion_events.js';
 import { POINTS_PER_ACTIVITY } from '../rewards/rewards.catalog.js';
+import { ensureUpcomingOccurrences, nextOccurrence } from './recurrence.js';
 
 function toIso(value) {
   return value ?? null;
@@ -34,6 +35,8 @@ function mapReminder(row) {
     dueAt,
     completedAt,
     completionMethod: row.completion_method ?? null,
+    recurrenceRule: row.recurrence_rule ?? 'once',
+    timezone: row.timezone ?? 'UTC',
     status,
     isLate: completedAt != null && new Date(completedAt) > new Date(dueAt),
     createdAt: toIso(row.created_at),
@@ -44,6 +47,7 @@ function mapReminder(row) {
 const reminderSelect = `
   SELECT re.id, a.title, re.scheduled_at, re.skipped_at, c.completed_at,
          c.completion_method,
+         s.recurrence_rule, s.timezone,
          re.created_at, re.updated_at
   FROM reminder_events re
   JOIN activities a ON a.id = re.activity_id AND a.user_id = re.user_id
@@ -69,6 +73,9 @@ export function createRemindersRouter({ db, requireAuth }) {
     const status = request.query.status;
     let filterSql = '';
     const now = new Date().toISOString();
+    withTransaction(db, () => {
+      ensureUpcomingOccurrences(db, request.auth.userId);
+    });
 
     if (status === 'completed') {
       filterSql = 'AND c.completed_at IS NOT NULL';
@@ -145,8 +152,24 @@ export function createRemindersRouter({ db, requireAuth }) {
     const body = ensureObjectBody(request.body);
     const title = requireNonEmptyString(body.title, 'title', { maxLength: 140 });
     const dueAt = requireIsoDate(body.dueAt, 'dueAt').toISOString();
+    const recurrenceRule = body.recurrenceRule ?? 'once';
+    if (!['once', 'daily', 'weekdays', 'weekly'].includes(recurrenceRule)) {
+      throw ApiError.badRequest(
+        'Validation failed.',
+        [{
+          field: 'recurrenceRule',
+          message: 'Must be once, daily, weekdays, or weekly.',
+        }],
+      );
+    }
 
     const id = withTransaction(db, () => {
+      const timezone =
+        db
+          .prepare('SELECT timezone FROM settings WHERE user_id = ?')
+          .get(request.auth.userId)?.timezone ?? 'UTC';
+      const nextFireAt =
+        nextOccurrence(dueAt, recurrenceRule, timezone)?.toISOString() ?? null;
       const activity = db
         .prepare(
           `INSERT INTO activities (user_id, title, activity_type)
@@ -155,11 +178,20 @@ export function createRemindersRouter({ db, requireAuth }) {
         .get(request.auth.userId, title);
       const schedule = db
         .prepare(
-          `INSERT INTO schedules (activity_id, user_id, scheduled_for, next_fire_at)
-           VALUES (?, ?, ?, ?)
+          `INSERT INTO schedules
+             (activity_id, user_id, scheduled_for, recurrence_rule, timezone,
+              next_fire_at)
+           VALUES (?, ?, ?, ?, ?, ?)
            RETURNING id`,
         )
-        .get(activity.id, request.auth.userId, dueAt, dueAt);
+        .get(
+          activity.id,
+          request.auth.userId,
+          dueAt,
+          recurrenceRule,
+          timezone,
+          nextFireAt,
+        );
       const event = db
         .prepare(
           `INSERT INTO reminder_events
@@ -181,7 +213,8 @@ export function createRemindersRouter({ db, requireAuth }) {
     const body = ensureObjectBody(request.body);
     const activity = db
       .prepare(
-        `SELECT activity_id, schedule_id, scheduled_at, skipped_at
+        `SELECT activity_id, schedule_id, scheduled_at, skipped_at,
+                recurrence_rule
          FROM reminder_events
          WHERE id = ? AND user_id = ?`,
       )
@@ -251,12 +284,14 @@ export function createRemindersRouter({ db, requireAuth }) {
       }
 
       if (dueAt !== undefined) {
-        db.prepare(
-          `UPDATE schedules
-           SET scheduled_for = ?, next_fire_at = ?,
-               updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-           WHERE id = ? AND user_id = ?`,
-        ).run(dueAt, dueAt, activity.schedule_id, request.auth.userId);
+        if (activity.recurrence_rule === 'once') {
+          db.prepare(
+            `UPDATE schedules
+             SET scheduled_for = ?, next_fire_at = ?,
+                 updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+             WHERE id = ? AND user_id = ?`,
+          ).run(dueAt, dueAt, activity.schedule_id, request.auth.userId);
+        }
         db.prepare(
           `UPDATE reminder_events
            SET scheduled_at = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')

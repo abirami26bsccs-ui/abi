@@ -122,7 +122,7 @@ Health endpoints return `{ "status": "ok" }` directly. `DELETE` and `/auth/logou
 - `GET /api/v1/reminders` (`200`) — Optional query `?status=pending|upcoming|completed|missed|skipped`
 - `GET /api/v1/reminders/:id` (`200`)
 - `GET /api/v1/reminders/:id/history` (`200`) — Returns append-only lifecycle events with status, completion method, occurrence time, and the scheduled instance time.
-- `POST /api/v1/reminders` (`201`) — `{ "title": "Drink water", "dueAt": "2026-12-31T10:00:00.000Z" }`
+- `POST /api/v1/reminders` (`201`) — `{ "title": "Drink water", "dueAt": "2026-12-31T10:00:00.000Z", "recurrenceRule": "daily" }`. `recurrenceRule` is optional and accepts `once`, `daily`, `weekdays`, or `weekly`; recurring instances are materialized up to 30 days ahead in the account timezone when reminders are listed.
 - `PATCH /api/v1/reminders/:id` (`200`) — `{ "title"?, "dueAt"?, "completed"?, "status"?: "completed|skipped|pending", "method"?: "tap|timer|check_in|proof", "note"? }`. A completion uses the server timestamp, links the schedule instance, and records its method. Reopening reverses XP without erasing the lifecycle history. Late status is computed against the scheduled deadline. Completing remains an explicit user action; uploading proof alone does not complete an activity.
 - `DELETE /api/v1/reminders/:id` (`204`)
 

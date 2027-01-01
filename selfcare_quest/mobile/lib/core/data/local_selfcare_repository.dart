@@ -56,12 +56,14 @@ class LocalSelfcareRepository implements SelfcareRepository {
   Future<ActivityReminder> createReminder({
     required String title,
     required DateTime dueAt,
+    String recurrenceRule = 'once',
   }) async {
     final snapshot = await load();
     final reminder = ActivityReminder(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       title: title.trim(),
       dueAt: dueAt,
+      recurrenceRule: recurrenceRule,
     );
     await _save(snapshot.copyWith(reminders: [...snapshot.reminders, reminder]));
     return reminder;
@@ -96,6 +98,8 @@ class LocalSelfcareRepository implements SelfcareRepository {
                     ? 'completed'
                     : 'pending'),
         completionMethod: method ?? reminder.completionMethod,
+        recurrenceRule: reminder.recurrenceRule,
+        timezone: reminder.timezone,
       );
       updated = next;
       return next;

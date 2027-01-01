@@ -16,6 +16,7 @@ abstract interface class SelfcareRepository {
   Future<ActivityReminder> createReminder({
     required String title,
     required DateTime dueAt,
+    String recurrenceRule = 'once',
   });
 
   Future<ActivityReminder> updateReminder({

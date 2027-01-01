@@ -382,6 +382,12 @@ class _ReminderTile extends StatelessWidget {
     final subtitle = reminder.isComplete
         ? 'Completed ${formatShortDate(reminder.completedAt!)}'
         : '${formatShortDate(reminder.dueAt)} · ${formatTime(reminder.dueAt)}';
+    final repeatLabel = switch (reminder.recurrenceRule) {
+      'daily' => 'Repeats every day',
+      'weekdays' => 'Repeats on weekdays',
+      'weekly' => 'Repeats every week',
+      _ => null,
+    };
 
     return SelfcareCard(
       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
@@ -417,6 +423,15 @@ class _ReminderTile extends StatelessWidget {
                         ? AppTheme.peachInk
                         : AppTheme.muted,
                   ),
+                  if (repeatLabel != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      repeatLabel,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppTheme.lavender,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

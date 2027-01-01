@@ -127,12 +127,14 @@ class ApiSelfcareRepository implements SelfcareRepository {
   Future<ActivityReminder> createReminder({
     required String title,
     required DateTime dueAt,
+    String recurrenceRule = 'once',
   }) async {
     final data = await _client.post(
       '/reminders',
       body: {
         'title': title.trim(),
         'dueAt': dueAt.toUtc().toIso8601String(),
+        'recurrenceRule': recurrenceRule,
       },
     ) as Map<String, dynamic>;
     return _reminderFromJson(data);
@@ -291,6 +293,8 @@ class ApiSelfcareRepository implements SelfcareRepository {
           : DateTime.parse(json['completedAt'] as String),
       status: json['status'] as String?,
       completionMethod: json['completionMethod'] as String?,
+      recurrenceRule: json['recurrenceRule'] as String? ?? 'once',
+      timezone: json['timezone'] as String? ?? 'UTC',
     );
   }
 

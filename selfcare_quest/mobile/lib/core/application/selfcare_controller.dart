@@ -59,7 +59,11 @@ class SelfcareController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> addReminder(String title, DateTime dueAt) async {
+  Future<void> addReminder(
+    String title,
+    DateTime dueAt, {
+    String recurrenceRule = 'once',
+  }) async {
     final cleanTitle = title.trim();
     if (cleanTitle.isEmpty) {
       throw ArgumentError.value(title, 'title', 'A reminder title is required.');
@@ -68,6 +72,7 @@ class SelfcareController extends ChangeNotifier {
     final reminder = await _repository.createReminder(
       title: cleanTitle,
       dueAt: dueAt,
+      recurrenceRule: recurrenceRule,
     );
     _update(_snapshot.copyWith(reminders: [..._snapshot.reminders, reminder]));
   }

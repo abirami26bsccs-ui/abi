@@ -6,6 +6,8 @@ class ActivityReminder {
     this.completedAt,
     this.status,
     this.completionMethod,
+    this.recurrenceRule = 'once',
+    this.timezone = 'UTC',
   });
 
   final String id;
@@ -14,6 +16,8 @@ class ActivityReminder {
   final DateTime? completedAt;
   final String? status;
   final String? completionMethod;
+  final String recurrenceRule;
+  final String timezone;
 
   bool get isComplete => completedAt != null || status == 'completed';
 
@@ -29,6 +33,8 @@ class ActivityReminder {
     completedAt: value,
     status: value == null ? 'pending' : 'completed',
     completionMethod: completionMethod,
+    recurrenceRule: recurrenceRule,
+    timezone: timezone,
   );
 
   ActivityReminder withDueAt(DateTime value) => ActivityReminder(
@@ -38,6 +44,8 @@ class ActivityReminder {
     completedAt: completedAt,
     status: status,
     completionMethod: completionMethod,
+    recurrenceRule: recurrenceRule,
+    timezone: timezone,
   );
 
   Map<String, Object?> toJson() => {
@@ -47,6 +55,8 @@ class ActivityReminder {
     'completedAt': completedAt?.toIso8601String(),
     'status': status,
     'completionMethod': completionMethod,
+    'recurrenceRule': recurrenceRule,
+    'timezone': timezone,
   };
 
   factory ActivityReminder.fromJson(Map<String, dynamic> json) {
@@ -59,6 +69,8 @@ class ActivityReminder {
           : DateTime.parse(json['completedAt'] as String),
       status: json['status'] as String?,
       completionMethod: json['completionMethod'] as String?,
+      recurrenceRule: json['recurrenceRule'] as String? ?? 'once',
+      timezone: json['timezone'] as String? ?? 'UTC',
     );
   }
 }

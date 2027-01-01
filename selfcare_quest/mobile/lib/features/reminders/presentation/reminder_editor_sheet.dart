@@ -25,6 +25,7 @@ class _ReminderEditorSheetState extends State<_ReminderEditorSheet> {
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
   DateTime _scheduledAt = DateTime.now().add(const Duration(hours: 1));
+  String _recurrenceRule = 'once';
   bool _isSaving = false;
 
   @override
@@ -102,6 +103,26 @@ class _ReminderEditorSheetState extends State<_ReminderEditorSheet> {
                   ),
                 ),
               ),
+              const SizedBox(height: 14),
+              DropdownButtonFormField<String>(
+                initialValue: _recurrenceRule,
+                decoration: const InputDecoration(
+                  labelText: 'Repeat',
+                  prefixIcon: Icon(Icons.repeat_rounded),
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'once', child: Text('Does not repeat')),
+                  DropdownMenuItem(value: 'daily', child: Text('Every day')),
+                  DropdownMenuItem(
+                    value: 'weekdays',
+                    child: Text('Weekdays'),
+                  ),
+                  DropdownMenuItem(value: 'weekly', child: Text('Every week')),
+                ],
+                onChanged: (value) {
+                  if (value != null) setState(() => _recurrenceRule = value);
+                },
+              ),
               const SizedBox(height: 18),
               SizedBox(
                 width: double.infinity,
@@ -155,6 +176,7 @@ class _ReminderEditorSheetState extends State<_ReminderEditorSheet> {
       await context.read<SelfcareController>().addReminder(
         _titleController.text,
         _scheduledAt,
+        recurrenceRule: _recurrenceRule,
       );
       if (mounted) Navigator.of(context).pop();
     } catch (error) {
