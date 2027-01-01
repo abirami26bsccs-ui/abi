@@ -213,10 +213,13 @@ export function createRemindersRouter({ db, requireAuth }) {
     const body = ensureObjectBody(request.body);
     const activity = db
       .prepare(
-        `SELECT activity_id, schedule_id, scheduled_at, skipped_at,
-                recurrence_rule
-         FROM reminder_events
-         WHERE id = ? AND user_id = ?`,
+        `SELECT re.activity_id, re.schedule_id, re.scheduled_at, re.skipped_at,
+                s.recurrence_rule
+         FROM reminder_events re
+         JOIN schedules s ON s.id = re.schedule_id
+                          AND s.activity_id = re.activity_id
+                          AND s.user_id = re.user_id
+         WHERE re.id = ? AND re.user_id = ?`,
       )
       .get(id, request.auth.userId);
     if (!activity) throw ApiError.notFound('Reminder not found.');
