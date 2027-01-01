@@ -6,7 +6,6 @@ import '../../../core/application/selfcare_controller.dart';
 import '../../../core/presentation/widgets/selfcare_ui.dart';
 import '../../missed_alerts/presentation/missed_alerts_page.dart';
 import '../../proofs/presentation/proof_upload_page.dart';
-import '../../rewards/domain/entities/reward.dart';
 import '../../rewards/presentation/rewards_page.dart';
 import '../../sound_settings/presentation/sound_settings_page.dart';
 import 'dashboard_greeting.dart';
@@ -27,13 +26,11 @@ class DashboardPage extends StatelessWidget {
         .where((reminder) => reminder.isComplete)
         .length;
     final missedCount = controller.missedAt(now).length;
-    final claimedCount = controller.snapshot.claimedRewardIds.length;
-    final unlockedUnclaimedCount = RewardCatalog.items
-        .where(
-          (reward) =>
-              controller.points >= reward.pointsRequired &&
-              !controller.snapshot.claimedRewardIds.contains(reward.id),
-        )
+    final claimedCount = controller.snapshot.rewards
+        .where((reward) => reward.claimed)
+        .length;
+    final unlockedUnclaimedCount = controller.snapshot.rewards
+        .where((reward) => reward.unlocked && !reward.claimed)
         .length;
     final completion = todayReminders.isEmpty
         ? 0.0
@@ -154,7 +151,7 @@ class DashboardPage extends StatelessWidget {
                       label: 'Rewards',
                       caption: unlockedUnclaimedCount > 0
                           ? '$unlockedUnclaimedCount ready'
-                          : '$claimedCount / ${RewardCatalog.items.length} claimed',
+                          : '$claimedCount / ${controller.snapshot.rewards.length} claimed',
                       color: AppTheme.mint,
                       iconColor: AppTheme.mintInk,
                       onTap: () => _open(context, const RewardsPage()),

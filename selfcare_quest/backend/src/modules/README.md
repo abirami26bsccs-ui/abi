@@ -1,9 +1,9 @@
 # Backend Feature Modules
 
 Each backend domain feature lives in its own folder under `src/modules/` so
-API routes, business logic, and SQL queries remain clearly separated from
-Express startup (`src/app.js`, `src/server.js`) and database pool setup
-(`src/database/pool.js`).
+API routes and SQL queries remain clearly separated from Express startup
+(`src/app.js`, `src/server.js`) and the shared Node `node:sqlite` database
+initializer (`src/database/database.js`).
 
 ```text
 src/modules/
@@ -15,6 +15,6 @@ src/modules/
 
 Recommended files inside each module as it is implemented:
 
-- `<feature>.repository.js` — parameterized SQL queries using the shared `pg` pool
+- `<feature>.repository.js` — parameterized SQLite queries using the shared database
 - `<feature>.service.js` — domain rules and validation
 - `<feature>.routes.js` — Express router mounted from `src/app.js` under `/api/v1/<feature>`

@@ -6,7 +6,7 @@ export function hashSessionToken(token) {
   return createHash('sha256').update(token).digest('hex');
 }
 
-export function createAuthMiddleware(pool) {
+export function createAuthMiddleware(db) {
   return async function requireAuth(request, _response, next) {
     const header = request.get('authorization');
     if (!header || !header.startsWith('Bearer ')) {
@@ -20,21 +20,23 @@ export function createAuthMiddleware(pool) {
 
     try {
       const tokenHash = hashSessionToken(token);
-      const result = await pool.query(
+      const row = db
+        .prepare(
         `
-          SELECT u.id, u.email, u.display_name, u.sounds_enabled, s.id AS session_id
+          SELECT u.id, u.email, u.display_name,
+                 settings.sounds_enabled, s.id AS session_id
           FROM sessions s
           JOIN users u ON u.id = s.user_id
-          WHERE s.token_hash = $1 AND s.expires_at > NOW()
+          JOIN settings ON settings.user_id = u.id
+          WHERE s.token_hash = ? AND s.expires_at > ?
         `,
-        [tokenHash],
-      );
+        )
+        .get(tokenHash, new Date().toISOString());
 
-      if (result.rows.length === 0) {
+      if (!row) {
         return next(ApiError.unauthorized('Session is invalid or expired.'));
       }
 
-      const row = result.rows[0];
       request.auth = {
         userId: Number(row.id),
         sessionId: Number(row.session_id),

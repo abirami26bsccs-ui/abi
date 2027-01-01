@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../features/proofs/domain/entities/proof_entry.dart';
 import '../../features/reminders/domain/entities/activity_reminder.dart';
 import '../domain/journey_snapshot.dart';
+import '../domain/progress_summary.dart';
 import '../domain/selfcare_repository.dart';
 
 /// Device-local fallback implementation of [SelfcareRepository].
@@ -28,6 +29,9 @@ class LocalSelfcareRepository implements SelfcareRepository {
     }
     return JourneySnapshot.fromJson(decoded);
   }
+
+  @override
+  Future<ProgressSummary> loadProgress() async => (await load()).progress;
 
   Future<void> _save(JourneySnapshot snapshot) async {
     final preferences = await SharedPreferences.getInstance();
@@ -216,6 +220,12 @@ class LocalSelfcareRepository implements SelfcareRepository {
     await _save(
       snapshot.copyWith(
         claimedRewardIds: {...snapshot.claimedRewardIds, rewardId},
+        rewards: snapshot.rewards
+            .map(
+              (reward) =>
+                  reward.id == rewardId ? reward.copyWith(claimed: true) : reward,
+            )
+            .toList(growable: false),
       ),
     );
   }

@@ -1,30 +1,40 @@
 # SelfCareQuest Database
 
-This directory owns all database schema artifacts, isolated from the Flutter
-client (`../mobile/`) and Express application code (`../backend/`).
+The backend's canonical persistence layer is SQLite through Node.js's built-in
+`node:sqlite` module (Node.js 22.5 or newer). The Flutter client remains
+independent and does not access this database directly.
 
 ## Structure
 
 ```text
 database/
-├── migrations/   # Ordered, forward-only PostgreSQL migrations
-├── seeds/        # Optional local/development seed scripts (PostgreSQL)
-└── sqlite/       # SQLite schema, versioned pure-DDL migrations & runner
-    ├── migrations/
-    ├── migrate.js
-    └── README.md
+└── sqlite/
+    ├── migrations/   # Ordered, forward-only, checksummed pure-DDL migrations
+    ├── migrate.js    # SQLite migration runner
+    └── README.md     # Schema and migration details
 ```
 
-## Running migrations
+The schema covers users, access/refresh sessions, settings, activities,
+schedules, reminder events, completions, proof metadata, XP ledger entries,
+achievements, and reward claims. Foreign keys, ownership constraints, checks,
+and indexes enforce integrity. Migrations do not seed users, activities, or
+progress.
 
-The backend migration runner (`../backend/src/database/migrate.js`) loads `.sql`
-files from this directory in lexicographical order and tracks applied files in a
-`schema_migrations` table.
+## Run the backend
 
 ```powershell
-cd ..\backend
+cd backend
+npm install
+Copy-Item .env.example .env
 npm run migrate
+npm run dev
 ```
 
-When deploying `backend/` standalone (for example inside a container), copy
-`database/migrations/` into the image and set `MIGRATIONS_DIR` to its path.
+`SQLITE_DB_PATH` defaults to `../database/sqlite/selfcare_quest.db` when running
+from `backend/`. The server runs the same migration runner before listening.
+Set `MIGRATIONS_DIR` only when the SQLite migrations are stored elsewhere.
+
+The database initializer enables SQLite foreign keys, WAL for file-backed
+databases, and a 5-second busy timeout. Uploaded avatar/proof image bytes
+remain in `PROOF_STORAGE_DIR`; their metadata and ownership are stored in
+SQLite.

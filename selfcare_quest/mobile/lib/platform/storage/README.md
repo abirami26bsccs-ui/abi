@@ -4,19 +4,10 @@ Authentication tokens (short-lived access token and revocable refresh token)
 are stored behind `SecureSessionStorage`, keeping OS keystore code separate from
 feature UI and business logic.
 
-## Method channel contract
+`FlutterSecureSessionStorage` adapts `flutter_secure_storage` to the
+`SecureSessionStorage` contract. The plugin uses Android Keystore-protected
+storage and the iOS Keychain; no custom method channel is required. Keep tokens
+out of logs and ordinary preferences.
 
-- **Channel**: `selfcare_quest/secure_storage`
-- **`read`**: `{ key: String }` -> `String?`
-- **`write`**: `{ key: String, value: String }` -> `void`
-- **`delete`**: `{ key: String }` -> `void`
-
-## Native implementation checklist
-
-When generating native wrappers (`flutter create --platforms android,ios .`):
-
-- **Android**: Implement the channel in `MainActivity` using
-  `EncryptedSharedPreferences` backed by the Android Keystore (`MasterKey`).
-- **iOS**: Implement the channel in `AppDelegate` using Keychain Services
-  (`SecItemAdd` / `SecItemCopyMatching` / `SecItemDelete` with
-  `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`).
+The native Flutter project wrappers are generated separately with
+`flutter create --platforms android,ios .` from the `mobile` directory.

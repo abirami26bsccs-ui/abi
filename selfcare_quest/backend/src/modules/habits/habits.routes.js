@@ -1,5 +1,6 @@
 import { Router } from 'express';
 
+import { withTransaction } from '../../../../database/sqlite/migrate.js';
 import { ApiError } from '../../errors/api_error.js';
 import {
   ensureObjectBody,
@@ -13,50 +14,66 @@ function todayIsoDate() {
 }
 
 function mapHabit(row) {
-  const completedOn =
-    row.completed_on instanceof Date
-      ? row.completed_on.toISOString().slice(0, 10)
-      : row.completed_on;
+  const completedOn = row.completed_on ?? null;
   return {
     id: String(row.id),
     title: row.title,
     isCompletedToday: completedOn === todayIsoDate(),
-    completedOn: completedOn ?? null,
-    createdAt:
-      row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
+    completedOn,
+    createdAt: row.created_at,
   };
 }
 
-export function createHabitsRouter({ pool, requireAuth }) {
+function getHabit(db, id, userId) {
+  return db
+    .prepare(
+      `SELECT a.id, a.title, substr(MAX(c.completed_at), 1, 10) AS completed_on,
+              a.created_at
+       FROM activities a
+       LEFT JOIN completions c
+         ON c.activity_id = a.id AND c.user_id = a.user_id
+            AND c.reminder_event_id IS NULL
+       WHERE a.id = ? AND a.user_id = ? AND a.activity_type = 'habit'
+         AND a.is_archived = 0
+       GROUP BY a.id`,
+    )
+    .get(id, userId);
+}
+
+export function createHabitsRouter({ db, requireAuth }) {
   const router = Router();
   router.use(requireAuth);
 
   router.get('/', async (request, response) => {
-    const result = await pool.query(
-      `
-        SELECT id, title, completed_on, created_at
-        FROM habits
-        WHERE user_id = $1
-        ORDER BY created_at ASC
-      `,
-      [request.auth.userId],
-    );
-    response.status(200).json({ data: result.rows.map(mapHabit) });
+    const rows = db
+      .prepare(
+        `SELECT a.id, a.title, substr(MAX(c.completed_at), 1, 10) AS completed_on,
+                a.created_at
+         FROM activities a
+         LEFT JOIN completions c
+           ON c.activity_id = a.id AND c.user_id = a.user_id
+              AND c.reminder_event_id IS NULL
+         WHERE a.user_id = ? AND a.activity_type = 'habit' AND a.is_archived = 0
+         GROUP BY a.id
+         ORDER BY a.created_at ASC`,
+      )
+      .all(request.auth.userId);
+    response.status(200).json({ data: rows.map(mapHabit) });
   });
 
   router.post('/', async (request, response) => {
     const body = ensureObjectBody(request.body);
     const title = requireNonEmptyString(body.title, 'title', { maxLength: 140 });
-
-    const result = await pool.query(
-      `
-        INSERT INTO habits (user_id, title)
-        VALUES ($1, $2)
-        RETURNING id, title, completed_on, created_at
-      `,
-      [request.auth.userId, title],
-    );
-    response.status(201).json({ data: mapHabit(result.rows[0]) });
+    const row = db
+      .prepare(
+        `INSERT INTO activities (user_id, title, activity_type)
+         VALUES (?, ?, 'habit')
+         RETURNING id, title, created_at`,
+      )
+      .get(request.auth.userId, title);
+    response.status(201).json({
+      data: mapHabit({ ...row, completed_on: null }),
+    });
   });
 
   router.patch('/:id', async (request, response) => {
@@ -67,45 +84,77 @@ export function createHabitsRouter({ pool, requireAuth }) {
 
     if (body.title !== undefined) {
       values.push(requireNonEmptyString(body.title, 'title', { maxLength: 140 }));
-      updates.push(`title = $${values.length}`);
+      updates.push('title = ?');
     }
 
+    let completion;
     if (body.isCompletedToday !== undefined) {
-      const done = requireBoolean(body.isCompletedToday, 'isCompletedToday');
-      values.push(done ? todayIsoDate() : null);
-      updates.push(`completed_on = $${values.length}`);
+      completion = requireBoolean(body.isCompletedToday, 'isCompletedToday');
     }
 
-    if (updates.length === 0) {
+    if (updates.length === 0 && completion === undefined) {
       throw ApiError.badRequest(
         'Provide at least one field to update (title, isCompletedToday).',
       );
     }
 
     values.push(id, request.auth.userId);
-    const result = await pool.query(
-      `
-        UPDATE habits
-        SET ${updates.join(', ')}, updated_at = NOW()
-        WHERE id = $${values.length - 1} AND user_id = $${values.length}
-        RETURNING id, title, completed_on, created_at
-      `,
-      values,
-    );
+    withTransaction(db, () => {
+      if (updates.length > 0) {
+        const result = db
+          .prepare(
+            `UPDATE activities
+             SET ${updates.join(', ')},
+                 updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+             WHERE id = ? AND user_id = ? AND activity_type = 'habit'
+               AND is_archived = 0`,
+          )
+          .run(...values);
+        if (result.changes === 0) throw ApiError.notFound('Habit not found.');
+      } else if (!getHabit(db, id, request.auth.userId)) {
+        throw ApiError.notFound('Habit not found.');
+      }
 
-    if (result.rows.length === 0) {
-      throw ApiError.notFound('Habit not found.');
-    }
-    response.status(200).json({ data: mapHabit(result.rows[0]) });
+      if (completion === true) {
+        db.prepare(
+          `INSERT INTO completions (user_id, activity_id, completed_at)
+           SELECT ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+           WHERE NOT EXISTS (
+             SELECT 1 FROM completions
+             WHERE user_id = ? AND activity_id = ? AND reminder_event_id IS NULL
+               AND substr(completed_at, 1, 10) = ?
+           )`,
+        ).run(
+          request.auth.userId,
+          id,
+          request.auth.userId,
+          id,
+          todayIsoDate(),
+        );
+      } else if (completion === false) {
+        db.prepare(
+          `DELETE FROM completions
+           WHERE user_id = ? AND activity_id = ? AND reminder_event_id IS NULL
+             AND substr(completed_at, 1, 10) = ?`,
+        ).run(request.auth.userId, id, todayIsoDate());
+      }
+    });
+
+    const row = getHabit(db, id, request.auth.userId);
+    if (!row) throw ApiError.notFound('Habit not found.');
+    response.status(200).json({ data: mapHabit(row) });
   });
 
   router.delete('/:id', async (request, response) => {
     const id = parsePositiveInt(request.params.id, 'habit id');
-    const result = await pool.query(
-      'DELETE FROM habits WHERE id = $1 AND user_id = $2 RETURNING id',
-      [id, request.auth.userId],
-    );
-    if (result.rows.length === 0) {
+    const result = db
+      .prepare(
+        `DELETE FROM activities
+         WHERE id = ? AND user_id = ? AND activity_type = 'habit'
+           AND is_archived = 0`,
+      )
+      .run(id, request.auth.userId);
+    if (result.changes === 0) {
       throw ApiError.notFound('Habit not found.');
     }
     response.status(204).end();

@@ -8,7 +8,6 @@ import '../../../core/application/selfcare_controller.dart';
 import '../../../core/presentation/widgets/selfcare_ui.dart';
 import '../../missed_alerts/presentation/missed_alerts_page.dart';
 import '../../proofs/presentation/proof_upload_page.dart';
-import '../../rewards/domain/entities/reward.dart';
 import '../../rewards/presentation/rewards_page.dart';
 import '../../sound_settings/presentation/sound_settings_page.dart';
 import 'profile_setup_page.dart';
@@ -23,7 +22,9 @@ class ProfilePage extends StatelessWidget {
     final controller = context.watch<SelfcareController>();
     final profile = controller.snapshot;
     final missedCount = controller.missedAt(DateTime.now()).length;
-    final claimedCount = profile.claimedRewardIds.length;
+    final claimedCount = profile.rewards
+        .where((reward) => reward.claimed)
+        .length;
     final initial = profile.displayName.trim().isEmpty
         ? 'S'
         : String.fromCharCode(profile.displayName.runes.first).toUpperCase();
@@ -133,7 +134,7 @@ class ProfilePage extends StatelessWidget {
               icon: Icons.workspace_premium_rounded,
               title: 'Rewards',
               subtitle:
-                  '$claimedCount of ${RewardCatalog.items.length} badges claimed',
+                  '$claimedCount of ${profile.rewards.length} badges claimed',
               iconBackground: AppTheme.mint,
               iconForeground: AppTheme.mintInk,
               onTap: () => _open(context, const RewardsPage()),
@@ -171,7 +172,7 @@ class ProfilePage extends StatelessWidget {
               icon: Icons.photo_library_outlined,
               title: 'Proof of care',
               subtitle:
-                  '${controller.proofs.length} ${controller.proofs.length == 1 ? 'moment' : 'moments'} saved on this device',
+                  '${controller.proofs.length} ${controller.proofs.length == 1 ? 'moment' : 'moments'} saved to your account',
               onTap: () => _open(context, const ProofUploadPage()),
             ),
             const SizedBox(height: 20),
@@ -189,8 +190,8 @@ class ProfilePage extends StatelessWidget {
                       onSignOut != null
                           ? 'Your reminders, profile, and proof photos are synced '
                               'with the SelfCareQuest API.'
-                          : 'Your profile, reminders, and photos are stored locally '
-                              'on this device. You stay in control of your journey.',
+                          : 'Sign in to sync your profile, reminders, and proof photos '
+                              'across devices.',
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                   ),

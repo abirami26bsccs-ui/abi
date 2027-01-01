@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import os from 'node:os';
+import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
 import {
@@ -13,6 +14,7 @@ import {
 const expectedTables = [
   'users',
   'refresh_tokens',
+  'sessions',
   'settings',
   'activities',
   'schedules',
@@ -23,6 +25,7 @@ const expectedTables = [
   'achievements',
   'user_achievements',
   'password_reset_tokens',
+  'reward_claims',
 ];
 
 test('applies all SQLite migrations idempotently with zero seeded rows', async () => {
@@ -35,6 +38,7 @@ test('applies all SQLite migrations idempotently with zero seeded rows', async (
       '003_progression_and_achievements.sql',
       '004_password_reset_tokens.sql',
       '005_profile_setup.sql',
+      '006_backend_api_support.sql',
     ]);
 
     const second = await applySqliteMigrations(db);
@@ -256,7 +260,9 @@ test('withTransaction rolls back all changes on error', async () => {
 });
 
 test('rejects modified checksums for already-applied migrations', async () => {
-  const tempDir = await mkdtemp(path.join(os.tmpdir(), 'scq-sqlite-mig-'));
+  const artifacts = path.join(path.dirname(fileURLToPath(import.meta.url)), '.artifacts');
+  const tempDir = path.join(artifacts, randomUUID());
+  await mkdir(tempDir, { recursive: true });
   const migrationFile = path.join(tempDir, '001_test.sql');
   const db = openSqliteDatabase(':memory:');
   try {

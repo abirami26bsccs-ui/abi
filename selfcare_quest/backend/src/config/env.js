@@ -15,10 +15,14 @@ export function loadEnv(source = process.env) {
     throw new Error('NODE_ENV must be development, test, or production.');
   }
 
-  const databaseUrl = source.DATABASE_URL;
-  if (!databaseUrl) {
-    throw new Error('DATABASE_URL is required.');
-  }
+  const defaultDatabasePath = fileURLToPath(
+    new URL('../../../database/sqlite/selfcare_quest.db', import.meta.url),
+  );
+  const sqliteDbPath = source.SQLITE_DB_PATH
+    ? source.SQLITE_DB_PATH === ':memory:'
+      ? ':memory:'
+      : path.resolve(source.SQLITE_DB_PATH)
+    : defaultDatabasePath;
 
   const logLevel = (
     source.LOG_LEVEL ?? (nodeEnv === 'test' ? 'silent' : 'info')
@@ -71,6 +75,35 @@ export function loadEnv(source = process.env) {
     ? path.resolve(source.PROOF_STORAGE_DIR)
     : defaultProofDir;
 
+  const smtpPort = Number(source.SMTP_PORT ?? 587);
+  if (!Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65535) {
+    throw new Error('SMTP_PORT must be an integer between 1 and 65535.');
+  }
+  if (
+    source.SMTP_SECURE !== undefined &&
+    source.SMTP_SECURE !== 'true' &&
+    source.SMTP_SECURE !== 'false'
+  ) {
+    throw new Error('SMTP_SECURE must be true or false.');
+  }
+  const smtp = {
+    host: source.SMTP_HOST?.trim() || '',
+    port: smtpPort,
+    secure: source.SMTP_SECURE === 'true',
+    user: source.SMTP_USER ?? '',
+    password: source.SMTP_PASSWORD ?? '',
+    from: source.SMTP_FROM?.trim() || '',
+  };
+  const smtpConfigured = Boolean(smtp.host && smtp.from);
+  if (nodeEnv === 'production' && !smtpConfigured) {
+    throw new Error(
+      'SMTP_HOST and SMTP_FROM are required in production for password reset delivery.',
+    );
+  }
+  if (Boolean(smtp.user) !== Boolean(smtp.password)) {
+    throw new Error('SMTP_USER and SMTP_PASSWORD must be provided together.');
+  }
+
   const corsOrigins = (source.CORS_ORIGINS ?? '')
     .split(',')
     .map((origin) => origin.trim())
@@ -79,12 +112,16 @@ export function loadEnv(source = process.env) {
   return Object.freeze({
     port,
     nodeEnv,
-    databaseUrl,
+    sqliteDbPath,
+    migrationsDir: source.MIGRATIONS_DIR
+      ? path.resolve(source.MIGRATIONS_DIR)
+      : undefined,
     logLevel,
     accessTokenTtlMinutes,
     refreshTokenTtlDays,
     resetTokenTtlMinutes,
     proofStorageDir,
+    smtp: Object.freeze(smtpConfigured ? smtp : null),
     corsOrigins: new Set(corsOrigins),
   });
 }

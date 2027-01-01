@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:selfcare_quest/core/application/selfcare_controller.dart';
 import 'package:selfcare_quest/core/domain/journey_snapshot.dart';
+import 'package:selfcare_quest/core/domain/progress_summary.dart';
 import 'package:selfcare_quest/core/domain/selfcare_repository.dart';
 import 'package:selfcare_quest/features/proofs/domain/entities/proof_entry.dart';
 import 'package:selfcare_quest/features/reminders/domain/entities/activity_reminder.dart';
@@ -23,7 +24,7 @@ void main() {
     await controller.setReminderComplete(reminder.id, true);
 
     expect(controller.missedAt(DateTime.now()), isEmpty);
-    expect(controller.points, 10);
+    expect(controller.points, 17);
     expect(repository.snapshot.reminders.single.isComplete, isTrue);
   });
 }
@@ -34,6 +35,9 @@ class _MemoryRepository implements SelfcareRepository {
 
   @override
   Future<JourneySnapshot> load() async => snapshot;
+
+  @override
+  Future<ProgressSummary> loadProgress() async => snapshot.progress;
 
   @override
   Future<ActivityReminder> createReminder({
@@ -71,7 +75,14 @@ class _MemoryRepository implements SelfcareRepository {
       );
       return updated;
     }).toList(growable: false);
-    snapshot = snapshot.copyWith(reminders: next);
+    final completedCount = next.where((reminder) => reminder.isComplete).length;
+    snapshot = snapshot.copyWith(
+      reminders: next,
+      progress: ProgressSummary(
+        completedCount: completedCount,
+        points: completedCount == 0 ? 0 : 17,
+      ),
+    );
     return updated;
   }
 

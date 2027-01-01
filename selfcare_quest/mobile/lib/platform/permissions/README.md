@@ -4,24 +4,23 @@ Runtime permissions are requested **only when the user activates the feature
 that requires them** (never at app startup), isolated behind
 `PermissionService`.
 
-## Method channel contract
-
-- **Channel**: `selfcare_quest/permissions`
-- **`check`**: `{ permission: "camera" | "photos" | "notifications" | "exactAlarms" }` -> status string
-- **`request`**: `{ permission: ... }` -> `"granted" | "denied" | "permanentlyDenied" | "restricted" | "unavailable"`
-- **`openAppSettings`**: `{}` -> `bool`
-
-## Native implementation checklist
+`PlatformPermissionService` uses the `permission_handler` plugin. Calls remain
+just-in-time: camera permission is requested when taking a photo, and
+notification/exact-alarm permissions when the user enables reminders. Gallery
+selection uses the OS picker and grants access only to the image the user
+selects, so the app does not request broad photo-library/storage access.
 
 - **Android**:
-  - `camera` -> `Manifest.permission.CAMERA`
-  - `photos` -> `READ_MEDIA_IMAGES` (API 33+) or `READ_EXTERNAL_STORAGE` (<=32) / Photo Picker
-  - `notifications` -> `POST_NOTIFICATIONS` (API 33+)
-  - `exactAlarms` -> `AlarmManager.canScheduleExactAlarms()` + `ACTION_REQUEST_SCHEDULE_EXACT_ALARM`
-  - `openAppSettings` -> `Settings.ACTION_APPLICATION_DETAILS_SETTINGS`
+  - Declare `CAMERA`, `POST_NOTIFICATIONS`, and
+    `SCHEDULE_EXACT_ALARM` in the generated app manifest as appropriate.
+  - The image picker uses the system photo picker; do not request broad storage
+    access solely to select one image.
 - **iOS**:
-  - `camera` -> `AVCaptureDevice` (`NSCameraUsageDescription`)
-  - `photos` -> `PHPhotoLibrary` (`NSPhotoLibraryUsageDescription`)
-  - `notifications` -> `UNUserNotificationCenter`
-  - `exactAlarms` -> report `granted` when local notifications are authorized (iOS does not have Android's separate exact-alarm toggle)
-  - `openAppSettings` -> `UIApplication.openSettingsURLString`
+  - Add `NSCameraUsageDescription` and `NSPhotoLibraryUsageDescription` to
+    `Runner/Info.plist` with user-facing explanations, and enable the camera,
+    photos, and notifications permission-handler macros in `ios/Podfile` when
+    using those permission APIs.
+  - iOS has no Android-style exact-alarm toggle.
+
+When a permission is denied, the UI explains the impact and offers the system
+app-settings page when the permission can no longer be requested in-app.

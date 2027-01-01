@@ -14,7 +14,7 @@ import '../../../platform/permissions/app_permission.dart';
 
 class ProofUploadPage extends StatefulWidget {
   const ProofUploadPage({
-    this.permissionService = const MethodChannelPermissionService(),
+    this.permissionService = const PlatformPermissionService(),
     super.key,
   });
 
@@ -150,7 +150,7 @@ class _ProofUploadPageState extends State<ProofUploadPage> {
                   const SizedBox(height: 8),
                   const Center(
                     child: Text(
-                      'Your photos are stored on this device.',
+                      'Photos are securely linked to your account. A local copy is cached on this device.',
                       style: TextStyle(color: AppTheme.muted, fontSize: 12),
                     ),
                   ),
@@ -229,18 +229,16 @@ class _ProofUploadPageState extends State<ProofUploadPage> {
     );
     if (!mounted || source == null) return;
 
-    final permission = source == ImageSource.camera
-        ? AppPermission.camera
-        : AppPermission.photos;
-    final granted = await ensurePermissionWithGuidance(
-      context,
-      permissionService: widget.permissionService,
-      permission: permission,
-      featureReason: source == ImageSource.camera
-          ? 'Camera access lets you capture a photo of your self-care moment.'
-          : 'Photo library access lets you pick an existing photo for this moment.',
-    );
-    if (!granted || !mounted) return;
+    if (source == ImageSource.camera) {
+      final granted = await ensurePermissionWithGuidance(
+        context,
+        permissionService: widget.permissionService,
+        permission: AppPermission.camera,
+        featureReason:
+            'Camera access lets you capture a photo of your self-care moment.',
+      );
+      if (!granted || !mounted) return;
+    }
 
     try {
       final image = await _picker.pickImage(
@@ -307,7 +305,7 @@ class _ProofUploadPageState extends State<ProofUploadPage> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Delete this moment?'),
-        content: const Text('The saved photo will be removed from this device.'),
+        content: const Text('The saved photo will be removed from your account.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),

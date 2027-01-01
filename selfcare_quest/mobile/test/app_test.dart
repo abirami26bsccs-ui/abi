@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:selfcare_quest/app/selfcare_quest_app.dart';
 import 'package:selfcare_quest/core/application/selfcare_controller.dart';
 import 'package:selfcare_quest/core/domain/journey_snapshot.dart';
+import 'package:selfcare_quest/core/domain/progress_summary.dart';
 import 'package:selfcare_quest/core/domain/selfcare_repository.dart';
 import 'package:selfcare_quest/features/proofs/domain/entities/proof_entry.dart';
 import 'package:selfcare_quest/features/reminders/domain/entities/activity_reminder.dart';
@@ -89,6 +90,9 @@ class _MemoryRepository implements SelfcareRepository {
 
   @override
   Future<JourneySnapshot> load() async => snapshot;
+
+  @override
+  Future<ProgressSummary> loadProgress() async => snapshot.progress;
 
   @override
   Future<ActivityReminder> createReminder({

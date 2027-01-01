@@ -82,7 +82,7 @@ Future<void> _showGuidanceDialog(
     PermissionOutcome.restricted =>
       'This permission is currently restricted on this device (for example by parental or enterprise controls).',
     PermissionOutcome.unavailable =>
-      'Native permission handling is not registered on this build yet. Once the Android/iOS platform handler is installed, you can enable it in settings.',
+      'This permission is not available on this platform. You can continue without it.',
     _ =>
       'You can keep using the rest of SelfCareQuest without it, or enable it in settings anytime.',
   };

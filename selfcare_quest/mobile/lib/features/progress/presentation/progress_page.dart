@@ -11,28 +11,13 @@ class ProgressPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<SelfcareController>();
-    final now = DateTime.now();
-    final completed = controller.reminders
-        .where((reminder) => reminder.completedAt != null)
-        .toList(growable: false);
-    final todayCompleted = completed
-        .where((reminder) => isSameDay(reminder.completedAt!, now))
-        .length;
-    final weeklyCounts = List.generate(7, (index) {
-      final day = DateTime(now.year, now.month, now.day)
-          .subtract(Duration(days: 6 - index));
-      return completed
-          .where((reminder) => isSameDay(reminder.completedAt!, day))
-          .length;
-    });
-    final activeDays = completed
-        .map((reminder) {
-          final date = reminder.completedAt!;
-          return DateTime(date.year, date.month, date.day);
-        })
-        .toSet();
-    final streak = _currentStreak(activeDays, now);
-    final chartMaximum = weeklyCounts.fold<int>(0, (max, value) => value > max ? value : max);
+    final progress = controller.snapshot.progress;
+    final weeklyCounts = progress.weeklyCounts;
+    final todayCompleted = weeklyCounts.isEmpty ? 0 : weeklyCounts.last.count;
+    final chartMaximum = weeklyCounts.fold<int>(
+      0,
+      (max, value) => value.count > max ? value.count : max,
+    );
 
     return Scaffold(
       body: ResponsiveContent(
@@ -67,7 +52,7 @@ class ProgressPage extends StatelessWidget {
                       width: width,
                       icon: Icons.local_fire_department_rounded,
                       label: 'Day streak',
-                      value: '$streak',
+                      value: '${progress.streak}',
                       background: AppTheme.peach,
                     ),
                     _MetricCard(
@@ -97,13 +82,8 @@ class ProgressPage extends StatelessWidget {
                     height: 140,
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: List.generate(7, (index) {
-                        final day = DateTime(
-                          now.year,
-                          now.month,
-                          now.day,
-                        ).subtract(Duration(days: 6 - index));
-                        final count = weeklyCounts[index];
+                      children: weeklyCounts.map((dayProgress) {
+                        final count = dayProgress.count;
                         final barHeight = count == 0 || chartMaximum == 0
                             ? 6.0
                             : 12.0 + 72.0 * count / chartMaximum;
@@ -138,7 +118,7 @@ class ProgressPage extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 8),
                                 Text(
-                                  _weekday(day.weekday),
+                                  _weekday(dayProgress.date.weekday),
                                   style: Theme.of(context).textTheme.labelSmall
                                       ?.copyWith(color: AppTheme.muted),
                                 ),
@@ -146,7 +126,7 @@ class ProgressPage extends StatelessWidget {
                             ),
                           ),
                         );
-                      }),
+                      }).toList(growable: false),
                     ),
                   ),
                 ],
@@ -174,7 +154,7 @@ class ProgressPage extends StatelessWidget {
                         ),
                         const SizedBox(height: 3),
                         Text(
-                          '${controller.proofs.length} ${controller.proofs.length == 1 ? 'moment' : 'moments'} saved as proof of care.',
+                          '${progress.proofCount} ${progress.proofCount == 1 ? 'moment' : 'moments'} saved as proof of care.',
                           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                             color: AppTheme.muted,
                           ),
@@ -183,7 +163,7 @@ class ProgressPage extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    '${controller.proofs.length}',
+                    '${progress.proofCount}',
                     style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                       color: AppTheme.lavender,
                     ),
@@ -191,7 +171,7 @@ class ProgressPage extends StatelessWidget {
                 ],
               ),
             ),
-            if (completed.isEmpty && controller.proofs.isEmpty) ...[
+            if (progress.completedCount == 0 && progress.proofCount == 0) ...[
               const SizedBox(height: 18),
               const EmptyStateCard(
                 icon: Icons.trending_up_rounded,
@@ -204,19 +184,6 @@ class ProgressPage extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  static int _currentStreak(Set<DateTime> activeDays, DateTime now) {
-    var cursor = DateTime(now.year, now.month, now.day);
-    if (!activeDays.contains(cursor)) {
-      cursor = cursor.subtract(const Duration(days: 1));
-    }
-    var streak = 0;
-    while (activeDays.contains(cursor)) {
-      streak++;
-      cursor = cursor.subtract(const Duration(days: 1));
-    }
-    return streak;
   }
 
   static String _weekday(int weekday) {

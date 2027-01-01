@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -26,26 +26,26 @@ function mapProof(row) {
     mimeType: row.mime_type,
     sizeBytes: Number(row.size_bytes),
     imageUrl: `/api/v1/proofs/${row.id}/image`,
-    createdAt:
-      row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
+    createdAt: row.created_at,
   };
 }
 
-export function createProofsRouter({ pool, requireAuth, proofStorageDir }) {
+export function createProofsRouter({ db, requireAuth, proofStorageDir }) {
   const router = Router();
   router.use(requireAuth);
 
   router.get('/', async (request, response) => {
-    const result = await pool.query(
-      `
-        SELECT id, title, mime_type, size_bytes, created_at
-        FROM proofs
-        WHERE user_id = $1
-        ORDER BY created_at DESC
-      `,
-      [request.auth.userId],
-    );
-    response.status(200).json({ data: result.rows.map(mapProof) });
+    const rows = db
+      .prepare(
+        `
+          SELECT id, title, mime_type, size_bytes, created_at
+          FROM proof_metadata
+          WHERE user_id = ?
+          ORDER BY created_at DESC
+        `,
+      )
+      .all(request.auth.userId);
+    response.status(200).json({ data: rows.map(mapProof) });
   });
 
   router.post(
@@ -88,15 +88,24 @@ export function createProofsRouter({ pool, requireAuth, proofStorageDir }) {
       await writeFile(filePath, bytes);
 
       try {
-        const result = await pool.query(
-          `
-            INSERT INTO proofs (user_id, title, mime_type, file_name, size_bytes)
-            VALUES ($1, $2, $3, $4, $5)
-            RETURNING id, title, mime_type, size_bytes, created_at
-          `,
-          [request.auth.userId, title, mimeType, fileName, bytes.length],
-        );
-        response.status(201).json({ data: mapProof(result.rows[0]) });
+        const row = db
+          .prepare(
+            `
+              INSERT INTO proof_metadata
+                (user_id, title, mime_type, storage_key, size_bytes, sha256_checksum)
+              VALUES (?, ?, ?, ?, ?, ?)
+              RETURNING id, title, mime_type, size_bytes, created_at
+            `,
+          )
+          .get(
+            request.auth.userId,
+            title,
+            mimeType,
+            fileName,
+            bytes.length,
+            createHash('sha256').update(bytes).digest('hex'),
+          );
+        response.status(201).json({ data: mapProof(row) });
       } catch (error) {
         await unlink(filePath).catch(() => {});
         throw error;
@@ -106,19 +115,17 @@ export function createProofsRouter({ pool, requireAuth, proofStorageDir }) {
 
   router.get('/:id/image', async (request, response) => {
     const id = parsePositiveInt(request.params.id, 'proof id');
-    const result = await pool.query(
-      `
-        SELECT file_name, mime_type
-        FROM proofs
-        WHERE id = $1 AND user_id = $2
-      `,
-      [id, request.auth.userId],
-    );
-    if (result.rows.length === 0) {
-      throw ApiError.notFound('Proof not found.');
-    }
+    const row = db
+      .prepare(
+        `
+          SELECT storage_key AS file_name, mime_type
+          FROM proof_metadata
+          WHERE id = ? AND user_id = ?
+        `,
+      )
+      .get(id, request.auth.userId);
+    if (!row) throw ApiError.notFound('Proof not found.');
 
-    const row = result.rows[0];
     const safeName = path.basename(row.file_name);
     const bytes = await readFile(path.join(proofStorageDir, safeName)).catch(
       () => null,
@@ -134,19 +141,18 @@ export function createProofsRouter({ pool, requireAuth, proofStorageDir }) {
 
   router.delete('/:id', async (request, response) => {
     const id = parsePositiveInt(request.params.id, 'proof id');
-    const result = await pool.query(
-      `
-        DELETE FROM proofs
-        WHERE id = $1 AND user_id = $2
-        RETURNING file_name
-      `,
-      [id, request.auth.userId],
-    );
-    if (result.rows.length === 0) {
-      throw ApiError.notFound('Proof not found.');
-    }
+    const row = db
+      .prepare(
+        `
+          DELETE FROM proof_metadata
+          WHERE id = ? AND user_id = ?
+          RETURNING storage_key AS file_name
+        `,
+      )
+      .get(id, request.auth.userId);
+    if (!row) throw ApiError.notFound('Proof not found.');
 
-    const safeName = path.basename(result.rows[0].file_name);
+    const safeName = path.basename(row.file_name);
     await unlink(path.join(proofStorageDir, safeName)).catch(() => {});
     response.status(204).end();
   });

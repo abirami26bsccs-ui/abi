@@ -5,23 +5,20 @@ function mapQuest(row) {
     id: String(row.id),
     title: row.title,
     description: row.description,
-    createdAt:
-      row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
+    createdAt: row.created_at,
   };
 }
 
-export function createQuestsRouter({ pool }) {
+export function createQuestsRouter({ db }) {
   const router = Router();
 
   router.get('/', async (_request, response) => {
-    const result = await pool.query(
-      `
-        SELECT id, title, description, created_at
-        FROM quests
-        ORDER BY id ASC
-      `,
-    );
-    response.status(200).json({ data: result.rows.map(mapQuest) });
+    const rows = db
+      .prepare(
+        'SELECT id, title, description, created_at FROM achievements ORDER BY id ASC',
+      )
+      .all();
+    response.status(200).json({ data: rows.map(mapQuest) });
   });
 
   return router;

@@ -1,4 +1,5 @@
-import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
+import 'package:permission_handler/permission_handler.dart' as platform;
 
 enum AppPermission { camera, photos, notifications, exactAlarms }
 
@@ -18,64 +19,46 @@ abstract interface class PermissionService {
   Future<bool> openAppSettings();
 }
 
-/// Platform method-channel adapter for just-in-time runtime permissions.
+/// Plugin adapter for just-in-time runtime permissions.
 ///
 /// Permissions are never requested on app launch — callers request each
 /// permission only when the user invokes the feature that needs it.
-class MethodChannelPermissionService implements PermissionService {
-  const MethodChannelPermissionService();
-
-  static const channelName = 'selfcare_quest/permissions';
-  static const _channel = MethodChannel(channelName);
+class PlatformPermissionService implements PermissionService {
+  const PlatformPermissionService();
 
   @override
   Future<PermissionOutcome> check(AppPermission permission) async {
-    try {
-      final result = await _channel.invokeMethod<String>(
-        'check',
-        {'permission': permission.name},
-      );
-      return _parseOutcome(result);
-    } on MissingPluginException {
-      return PermissionOutcome.unavailable;
-    } on PlatformException {
-      return PermissionOutcome.unavailable;
-    }
+    final status = await _permissionFor(permission).status;
+    return _parseOutcome(status);
   }
 
   @override
   Future<PermissionOutcome> request(AppPermission permission) async {
-    try {
-      final result = await _channel.invokeMethod<String>(
-        'request',
-        {'permission': permission.name},
-      );
-      return _parseOutcome(result);
-    } on MissingPluginException {
-      return PermissionOutcome.unavailable;
-    } on PlatformException {
-      return PermissionOutcome.unavailable;
-    }
+    final status = await _permissionFor(permission).request();
+    return _parseOutcome(status);
   }
 
   @override
-  Future<bool> openAppSettings() async {
-    try {
-      return await _channel.invokeMethod<bool>('openAppSettings') ?? false;
-    } on MissingPluginException {
-      return false;
-    } on PlatformException {
-      return false;
-    }
+  Future<bool> openAppSettings() {
+    return platform.openAppSettings();
   }
 
-  PermissionOutcome _parseOutcome(String? raw) {
-    return switch (raw) {
-      'granted' => PermissionOutcome.granted,
-      'permanentlyDenied' => PermissionOutcome.permanentlyDenied,
-      'restricted' => PermissionOutcome.restricted,
-      'unavailable' => PermissionOutcome.unavailable,
-      _ => PermissionOutcome.denied,
+  platform.Permission _permissionFor(AppPermission permission) {
+    return switch (permission) {
+      AppPermission.camera => platform.Permission.camera,
+      AppPermission.photos => platform.Permission.photos,
+      AppPermission.notifications => platform.Permission.notification,
+      AppPermission.exactAlarms =>
+        defaultTargetPlatform == TargetPlatform.android
+            ? platform.Permission.scheduleExactAlarm
+            : platform.Permission.notification,
     };
+  }
+
+  PermissionOutcome _parseOutcome(platform.PermissionStatus status) {
+    if (status.isGranted || status.isLimited) return PermissionOutcome.granted;
+    if (status.isPermanentlyDenied) return PermissionOutcome.permanentlyDenied;
+    if (status.isRestricted) return PermissionOutcome.restricted;
+    return PermissionOutcome.denied;
   }
 }

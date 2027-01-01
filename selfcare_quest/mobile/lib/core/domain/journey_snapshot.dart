@@ -1,5 +1,7 @@
 import '../../features/proofs/domain/entities/proof_entry.dart';
 import '../../features/reminders/domain/entities/activity_reminder.dart';
+import '../../features/rewards/domain/entities/reward.dart';
+import 'progress_summary.dart';
 
 class JourneySnapshot {
   const JourneySnapshot({
@@ -15,6 +17,8 @@ class JourneySnapshot {
     this.notificationsEnabled = true,
     this.exactAlarmsEnabled = false,
     this.claimedRewardIds = const {},
+    this.progress = const ProgressSummary(),
+    this.rewards = const [],
   });
 
   final List<ActivityReminder> reminders;
@@ -29,6 +33,8 @@ class JourneySnapshot {
   final bool notificationsEnabled;
   final bool exactAlarmsEnabled;
   final Set<String> claimedRewardIds;
+  final ProgressSummary progress;
+  final List<Reward> rewards;
 
   JourneySnapshot copyWith({
     List<ActivityReminder>? reminders,
@@ -44,6 +50,8 @@ class JourneySnapshot {
     bool? notificationsEnabled,
     bool? exactAlarmsEnabled,
     Set<String>? claimedRewardIds,
+    ProgressSummary? progress,
+    List<Reward>? rewards,
   }) {
     return JourneySnapshot(
       reminders: List.unmodifiable(reminders ?? this.reminders),
@@ -60,6 +68,8 @@ class JourneySnapshot {
       claimedRewardIds: Set.unmodifiable(
         claimedRewardIds ?? this.claimedRewardIds,
       ),
+      progress: progress ?? this.progress,
+      rewards: List.unmodifiable(rewards ?? this.rewards),
     );
   }
 
@@ -76,6 +86,8 @@ class JourneySnapshot {
     'notificationsEnabled': notificationsEnabled,
     'exactAlarmsEnabled': exactAlarmsEnabled,
     'claimedRewardIds': claimedRewardIds.toList(),
+    'progress': progress.toJson(),
+    'rewards': rewards.map((reward) => reward.toJson()).toList(),
   };
 
   factory JourneySnapshot.fromJson(Map<String, dynamic> json) {
@@ -102,6 +114,14 @@ class JourneySnapshot {
       claimedRewardIds: Set.unmodifiable(
         (json['claimedRewardIds'] as List<dynamic>? ?? const []).cast<String>(),
       ),
+      progress: json['progress'] == null
+          ? const ProgressSummary()
+          : ProgressSummary.fromJson(
+              json['progress'] as Map<String, dynamic>,
+            ),
+      rewards: (json['rewards'] as List<dynamic>? ?? const [])
+          .map((item) => Reward.fromJson(item as Map<String, dynamic>))
+          .toList(growable: false),
     );
   }
 }

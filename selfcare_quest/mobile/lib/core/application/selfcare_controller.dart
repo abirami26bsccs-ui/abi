@@ -30,10 +30,14 @@ class SelfcareController extends ChangeNotifier {
     return List.unmodifiable(values);
   }
 
-  int get completedCount =>
-      _snapshot.reminders.where((reminder) => reminder.isComplete).length;
+  int get completedCount => _snapshot.progress.completedCount;
 
-  int get points => completedCount * 10;
+  int get points => _snapshot.progress.points;
+
+  Future<void> refreshProgress() async {
+    final progress = await _repository.loadProgress();
+    _update(_snapshot.copyWith(progress: progress));
+  }
 
   List<ActivityReminder> missedAt(DateTime time) => List.unmodifiable(
     reminders.where((reminder) => reminder.isMissedAt(time)),
@@ -70,6 +74,7 @@ class SelfcareController extends ChangeNotifier {
       completed: complete,
     );
     _replaceReminder(updated);
+    await refreshProgress();
   }
 
   Future<void> rescheduleReminder(String id, DateTime dueAt) async {
@@ -86,6 +91,7 @@ class SelfcareController extends ChangeNotifier {
             .toList(growable: false),
       ),
     );
+    await refreshProgress();
   }
 
   Future<void> addProof({
@@ -107,6 +113,7 @@ class SelfcareController extends ChangeNotifier {
       extension: extension,
     );
     _update(_snapshot.copyWith(proofs: [..._snapshot.proofs, proof]));
+    await refreshProgress();
   }
 
   Future<void> removeProof(String id) async {
@@ -119,6 +126,7 @@ class SelfcareController extends ChangeNotifier {
         proofs: _snapshot.proofs.where((value) => value.id != id).toList(),
       ),
     );
+    await refreshProgress();
   }
 
   Future<void> updateProfile({
@@ -187,22 +195,31 @@ class SelfcareController extends ChangeNotifier {
   }
 
   Future<void> claimReward(Reward reward) async {
-    final isCatalogReward = RewardCatalog.items.any(
-      (item) =>
-          item.id == reward.id &&
-          item.pointsRequired == reward.pointsRequired,
-    );
-    if (!isCatalogReward) throw ArgumentError.value(reward, 'reward');
-    if (points < reward.pointsRequired) {
-      throw StateError('This reward has not been unlocked yet.');
+    Reward? currentReward;
+    for (final item in _snapshot.rewards) {
+      if (item.id == reward.id) {
+        currentReward = item;
+        break;
+      }
     }
-    if (_snapshot.claimedRewardIds.contains(reward.id)) {
+    if (currentReward == null) throw ArgumentError.value(reward, 'reward');
+    if (currentReward.claimed ||
+        _snapshot.claimedRewardIds.contains(reward.id)) {
       throw StateError('This reward has already been claimed.');
+    }
+    if (!currentReward.unlocked) {
+      throw StateError('This reward has not been unlocked yet.');
     }
     await _repository.claimReward(reward.id);
     _update(
       _snapshot.copyWith(
         claimedRewardIds: {..._snapshot.claimedRewardIds, reward.id},
+        rewards: _snapshot.rewards
+            .map(
+              (item) =>
+                  item.id == reward.id ? item.copyWith(claimed: true) : item,
+            )
+            .toList(growable: false),
       ),
     );
   }

@@ -14,7 +14,7 @@ class StoredTokens {
 /// Passwords and server secrets are never stored on device.
 class SessionStore {
   SessionStore({SecureSessionStorage? storage})
-      : _storage = storage ?? const MethodChannelSecureSessionStorage();
+      : _storage = storage ?? const FlutterSecureSessionStorage();
 
   static const _accessTokenKey = 'selfcare_quest.access_token.v1';
   static const _refreshTokenKey = 'selfcare_quest.refresh_token.v1';

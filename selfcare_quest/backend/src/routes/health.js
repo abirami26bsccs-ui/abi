@@ -2,7 +2,7 @@ import { Router } from 'express';
 
 import { ApiError } from '../errors/api_error.js';
 
-export function createHealthRouter(pool) {
+export function createHealthRouter(db) {
   const router = Router();
 
   router.get('/live', (_request, response) => {
@@ -11,7 +11,13 @@ export function createHealthRouter(pool) {
 
   router.get('/ready', async (_request, response, next) => {
     try {
-      await pool.query('SELECT 1');
+      db.prepare('SELECT 1').get();
+      const migrationState = db
+        .prepare('SELECT MAX(version) AS version FROM schema_migrations')
+        .get();
+      if (!migrationState?.version) {
+        throw new Error('SQLite migrations have not been applied.');
+      }
       response.status(200).json({ status: 'ok', dependencies: { database: 'ok' } });
     } catch (error) {
       next(

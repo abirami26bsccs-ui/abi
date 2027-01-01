@@ -1,7 +1,8 @@
 # SelfCareQuest
 
 SelfCareQuest is a modular Flutter client, an independently deployable Express
-API, and a dedicated database schema directory organized as a small monorepo.
+API backed by SQLite, and a dedicated database schema directory organized as
+a small monorepo.
 The mobile app owns presentation and device integration; the API owns
 application services and database access; SQL migrations live in their own
 top-level `database/` folder; and OS alarm APIs stay strictly behind
@@ -35,16 +36,15 @@ selfcare_quest/
 ├── backend/                 # Separate Node.js/Express API
 │   ├── src/
 │   │   ├── config/          # Environment validation
-│   │   ├── database/        # PostgreSQL pool and migration runner
+│   │   ├── database/        # SQLite initializer and migration runner
 │   │   ├── middleware/      # 404 and error handling
 │   │   ├── modules/         # Feature modules (auth, habits, quests, reminders)
 │   │   ├── routes/          # Cross-cutting routes (health)
 │   │   ├── app.js           # Express app factory
 │   │   └── server.js        # HTTP server + graceful shutdown
 │   └── test/
-└── database/                # Isolated SQL schema migrations and seeds
-    ├── migrations/          # Ordered forward-only SQL migrations
-    └── seeds/               # Optional development seed scripts
+└── database/
+    └── sqlite/              # Canonical SQLite schema and checksummed migrations
 ```
 
 Feature code should depend inward: presentation calls domain use cases and
@@ -57,18 +57,19 @@ database code. Database drivers and SQL remain inside `backend/` and
 > names, so `mobile/pubspec.yaml` uses `name: selfcare_quest` while the app
 > display name is `SelfCareQuest`.
 
-The mobile screens use persisted local data rather than sample content:
-activities can be created/completed/rescheduled, missed alerts are derived from
-due dates, proof photos are selected and stored locally, and progress/rewards
-are calculated from completed activities. Sound preferences are saved on the
-device. The native alarm channel is a separate integration boundary; see
-`mobile/lib/platform/alarm/README.md` for the Android/iOS handler contract.
+The mobile client supports local persistence and an API-backed repository.
+The Express API stores users, settings, activities, schedules, reminder events,
+completions, proof metadata, and progression in SQLite; uploaded image bytes
+are stored under `PROOF_STORAGE_DIR`. No demo users, activities, or progress
+are inserted by database migrations. Sound preferences may remain device-local
+in the mobile experience. The native alarm channel is a separate integration
+boundary; see `mobile/lib/platform/alarm/README.md` for the Android/iOS handler
+contract.
 
 ## Requirements
 
 - Flutter SDK and Dart SDK compatible with `mobile/pubspec.yaml`
-- Node.js 20 or newer and npm
-- PostgreSQL 15 or newer for backend readiness and persistence
+- Node.js 22.5 or newer and npm (`node:sqlite` is built in)
 
 ## Run the mobile client
 
@@ -95,19 +96,24 @@ native handlers for the target platforms before enabling OS alarm delivery.
 cd backend
 npm install
 Copy-Item .env.example .env
-# Set DATABASE_URL in .env to a PostgreSQL database.
+# Configure SQLITE_DB_PATH and optional production SMTP settings in .env.
 npm run migrate
 npm run dev
 ```
 
-`npm run migrate` reads `.sql` files from `../database/migrations` by default
-(override with `MIGRATIONS_DIR` when deploying `backend/` standalone) and tracks
-applied files in `schema_migrations`.
+`npm run migrate` reads checksummed SQLite migrations from
+`../database/sqlite/migrations` by default and tracks applied files in
+`schema_migrations`. The server applies pending migrations before listening.
+`SQLITE_DB_PATH` defaults to `../database/sqlite/selfcare_quest.db`; use
+`MIGRATIONS_DIR` only when deploying the migration files elsewhere.
 
 The API exposes `GET /api/v1/health/live` for process liveness and
-`GET /api/v1/health/ready` for database readiness. The latter returns HTTP 503
-when PostgreSQL is unavailable. Set `CORS_ORIGINS` to a comma-separated list of
-exact allowed origins for browser clients.
+`GET /api/v1/health/ready` for SQLite readiness. The latter returns HTTP 503
+when the database is unavailable. Production password-reset delivery requires
+`SMTP_HOST` and `SMTP_FROM`; development/test can inject a mail sender or leave
+delivery unconfigured (in which case no reset token is created). Set
+`CORS_ORIGINS` to a comma-separated list of exact allowed origins for browser
+clients.
 
 ## Quality checks
 

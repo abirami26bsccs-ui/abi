@@ -7,7 +7,9 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../features/proofs/domain/entities/proof_entry.dart';
 import '../../features/reminders/domain/entities/activity_reminder.dart';
+import '../../features/rewards/domain/entities/reward.dart';
 import '../domain/journey_snapshot.dart';
+import '../domain/progress_summary.dart';
 import '../domain/selfcare_repository.dart';
 import 'api_client.dart';
 
@@ -23,12 +25,16 @@ class ApiSelfcareRepository implements SelfcareRepository {
       _client.get('/reminders'),
       _client.get('/proofs'),
       _client.get('/rewards'),
+      _client.get('/progress'),
     ]);
 
     final profile = results[0] as Map<String, dynamic>;
     final rawReminders = results[1] as List<dynamic>;
     final rawProofs = results[2] as List<dynamic>;
     final rewards = results[3] as Map<String, dynamic>;
+    final progress = ProgressSummary.fromJson(
+      results[4] as Map<String, dynamic>,
+    );
 
     final reminders = rawReminders
         .map((item) => _reminderFromJson(item as Map<String, dynamic>))
@@ -72,10 +78,12 @@ class ApiSelfcareRepository implements SelfcareRepository {
       }
     }
 
-    final claimedRewardIds = (rewards['items'] as List<dynamic>? ?? const [])
-        .whereType<Map<String, dynamic>>()
-        .where((item) => item['claimed'] == true)
-        .map((item) => item['id'] as String)
+    final rewardItems = (rewards['items'] as List<dynamic>? ?? const [])
+        .map((item) => Reward.fromJson(item as Map<String, dynamic>))
+        .toList(growable: false);
+    final claimedRewardIds = rewardItems
+        .where((reward) => reward.claimed)
+        .map((reward) => reward.id)
         .toSet();
 
     return JourneySnapshot(
@@ -91,7 +99,15 @@ class ApiSelfcareRepository implements SelfcareRepository {
       notificationsEnabled: profile['notificationsEnabled'] as bool? ?? true,
       exactAlarmsEnabled: profile['exactAlarmsEnabled'] as bool? ?? false,
       claimedRewardIds: claimedRewardIds,
+      progress: progress,
+      rewards: rewardItems,
     );
+  }
+
+  @override
+  Future<ProgressSummary> loadProgress() async {
+    final data = await _client.get('/progress') as Map<String, dynamic>;
+    return ProgressSummary.fromJson(data);
   }
 
   @override

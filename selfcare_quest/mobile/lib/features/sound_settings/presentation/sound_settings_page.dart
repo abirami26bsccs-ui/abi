@@ -95,7 +95,7 @@ class SoundSettingsPage extends StatelessWidget {
             ),
             const SizedBox(height: 18),
             const Text(
-              'Your preference is saved on this device. Reminder alarms are '
+              'Your preference is saved to your account. Reminder alarms are '
               'managed separately from sound effects.',
               style: TextStyle(color: AppTheme.muted, height: 1.45),
             ),

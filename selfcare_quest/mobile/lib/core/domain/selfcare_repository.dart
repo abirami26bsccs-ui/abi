@@ -3,9 +3,12 @@ import 'dart:typed_data';
 import '../../features/proofs/domain/entities/proof_entry.dart';
 import '../../features/reminders/domain/entities/activity_reminder.dart';
 import 'journey_snapshot.dart';
+import 'progress_summary.dart';
 
 abstract interface class SelfcareRepository {
   Future<JourneySnapshot> load();
+
+  Future<ProgressSummary> loadProgress();
 
   Future<ActivityReminder> createReminder({
     required String title,

@@ -27,18 +27,18 @@ const defaultProofStorageDir = fileURLToPath(
 );
 
 export function createApp({
-  pool,
+  db,
   corsOrigins,
   logger = createLogger({ level: process.env.NODE_ENV === 'test' ? 'silent' : 'info' }),
   accessTokenTtlMinutes = 15,
   refreshTokenTtlDays = 30,
   resetTokenTtlMinutes = 30,
-  onPasswordResetRequested,
+  sendPasswordResetEmail,
   proofStorageDir = defaultProofStorageDir,
 }) {
   const app = express();
   const allowedOrigins = corsOrigins ?? new Set();
-  const requireAuth = createAuthMiddleware(pool);
+  const requireAuth = createAuthMiddleware(db);
   const resolvedProofDir = path.resolve(proofStorageDir);
 
   app.disable('x-powered-by');
@@ -87,39 +87,40 @@ export function createApp({
     });
   });
 
-  v1.use('/health', createHealthRouter(pool));
+  v1.use('/health', createHealthRouter(db));
   v1.use(
     '/auth',
     createAuthRouter({
-      pool,
+      db,
       requireAuth,
       accessTokenTtlMinutes,
       refreshTokenTtlDays,
       resetTokenTtlMinutes,
-      onPasswordResetRequested,
+      sendPasswordResetEmail,
+      logger,
     }),
   );
   v1.use(
     '/profile',
     createProfileRouter({
-      pool,
+      db,
       requireAuth,
       proofStorageDir: resolvedProofDir,
     }),
   );
-  v1.use('/reminders', createRemindersRouter({ pool, requireAuth }));
-  v1.use('/habits', createHabitsRouter({ pool, requireAuth }));
-  v1.use('/quests', createQuestsRouter({ pool }));
+  v1.use('/reminders', createRemindersRouter({ db, requireAuth }));
+  v1.use('/habits', createHabitsRouter({ db, requireAuth }));
+  v1.use('/quests', createQuestsRouter({ db }));
   v1.use(
     '/proofs',
     createProofsRouter({
-      pool,
+      db,
       requireAuth,
       proofStorageDir: resolvedProofDir,
     }),
   );
-  v1.use('/progress', createProgressRouter({ pool, requireAuth }));
-  v1.use('/rewards', createRewardsRouter({ pool, requireAuth }));
+  v1.use('/progress', createProgressRouter({ db, requireAuth }));
+  v1.use('/rewards', createRewardsRouter({ db, requireAuth }));
 
   app.use('/api/v1', v1);
   app.use(notFoundHandler);

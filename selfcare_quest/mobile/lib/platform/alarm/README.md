@@ -2,7 +2,7 @@
 
 All OS-level alarm scheduling lives behind `AlarmScheduler` (defined in
 `../../features/reminders/domain/alarm_scheduler.dart`) and this platform
-adapter directory. Feature UI, domain logic, the Node.js API, and PostgreSQL
+adapter directory. Feature UI, domain logic, the Node.js API, and SQLite
 schemas never call platform alarm APIs directly.
 
 ## Method channel contract

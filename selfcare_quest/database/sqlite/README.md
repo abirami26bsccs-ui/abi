@@ -10,6 +10,7 @@ progress rows are created.**
 ```mermaid
 erDiagram
   users ||--o{ refresh_tokens : holds
+  users ||--o{ sessions : authenticates
   users ||--|| settings : configures
   users ||--o{ activities : owns
   activities ||--o{ schedules : defines
@@ -31,6 +32,9 @@ erDiagram
 | `001` | `migrations/001_core_identity_and_settings.sql` | `users`, `refresh_tokens`, `settings` |
 | `002` | `migrations/002_activities_and_scheduling.sql` | `activities`, `schedules`, `reminder_events`, `completions`, `proof_metadata` |
 | `003` | `migrations/003_progression_and_achievements.sql` | `xp_ledger`, `achievements`, `user_achievements` |
+| `004` | `migrations/004_password_reset_tokens.sql` | `password_reset_tokens` |
+| `005` | `migrations/005_profile_setup.sql` | Profile avatar storage key and preferred wake/sleep times |
+| `006` | `migrations/006_backend_api_support.sql` | `sessions`, refresh-token/session link, avatar MIME metadata, `reward_claims`, activity types, daily habit-completion index |
 
 ## Running Migrations
 
@@ -47,6 +51,11 @@ $env:SQLITE_DB_PATH = 'C:\path\to\selfcare_quest.db'
 node migrate.js
 ```
 
+The Express backend invokes the same checksummed migration runner before
+starting, and readiness checks the live SQLite connection. Its default
+`SQLITE_DB_PATH` points to `database/sqlite/selfcare_quest.db`; `:memory:` is
+intended for tests.
+
 ## Design Notes
 
 - **Ownership integrity:** Composite foreign keys `(activity_id, user_id)` on
@@ -61,3 +70,8 @@ node migrate.js
   `reminder_event_id`, `xp_ledger` enforces unique `idempotency_key`, and
   `schema_migrations` verifies SHA-256 checksums of already-applied files.
 - **Empty by design:** None of the migration files contain `INSERT` statements.
+  The public quests endpoint also remains empty until definitions are added;
+  users, activities, completions, and other progress are never seeded.
+- **API ownership:** Habits and reminders are persisted as typed activities,
+  schedules, reminder events, and completions. Proof metadata is stored here;
+  image bytes remain in the configured file storage directory.

@@ -13,7 +13,7 @@ import '../../../platform/permissions/app_permission.dart';
 
 class ProfileSetupPage extends StatefulWidget {
   const ProfileSetupPage({
-    this.permissionService = const MethodChannelPermissionService(),
+    this.permissionService = const PlatformPermissionService(),
     super.key,
   });
 
@@ -95,7 +95,7 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
                 eyebrow: 'Personalize your space',
                 title: 'Set up your profile',
                 subtitle:
-                    'Permissions are only requested when you choose a photo or turn on reminders.',
+                    'Camera and reminder permissions are requested only when needed. Photo picking shares only the image you select.',
               ),
               const SizedBox(height: 20),
               SelfcareCard(
@@ -314,18 +314,15 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
     );
     if (!mounted || source == null) return;
 
-    final permission = source == ImageSource.camera
-        ? AppPermission.camera
-        : AppPermission.photos;
-    final granted = await ensurePermissionWithGuidance(
-      context,
-      permissionService: widget.permissionService,
-      permission: permission,
-      featureReason: source == ImageSource.camera
-          ? 'Camera access lets you take a new profile photo.'
-          : 'Photo library access lets you pick an existing profile photo.',
-    );
-    if (!granted || !mounted) return;
+    if (source == ImageSource.camera) {
+      final granted = await ensurePermissionWithGuidance(
+        context,
+        permissionService: widget.permissionService,
+        permission: AppPermission.camera,
+        featureReason: 'Camera access lets you take a new profile photo.',
+      );
+      if (!granted || !mounted) return;
+    }
 
     try {
       final image = await _picker.pickImage(

@@ -22,27 +22,29 @@ function calculateStreak(activeDays, now) {
   return streak;
 }
 
-export function createProgressRouter({ pool, requireAuth }) {
+export function createProgressRouter({ db, requireAuth }) {
   const router = Router();
   router.use(requireAuth);
 
   router.get('/', async (request, response) => {
-    const [remindersResult, proofsResult] = await Promise.all([
-      pool.query(
-        'SELECT scheduled_at, completed_at FROM reminders WHERE user_id = $1',
-        [request.auth.userId],
-      ),
-      pool.query(
-        'SELECT COUNT(*)::int AS proof_count FROM proofs WHERE user_id = $1',
-        [request.auth.userId],
-      ),
-    ]);
+    const reminders = db
+      .prepare(
+        `SELECT re.scheduled_at, c.completed_at
+         FROM reminder_events re
+         LEFT JOIN completions c
+           ON c.reminder_event_id = re.id AND c.user_id = re.user_id
+         WHERE re.user_id = ?`,
+      )
+      .all(request.auth.userId);
+    const proofCount = db
+      .prepare('SELECT COUNT(*) AS proof_count FROM proof_metadata WHERE user_id = ?')
+      .get(request.auth.userId);
 
     const now = new Date();
     const completed = [];
     let missedCount = 0;
 
-    for (const row of remindersResult.rows) {
+    for (const row of reminders) {
       if (row.completed_at) {
         completed.push(new Date(row.completed_at));
       } else if (new Date(row.scheduled_at).getTime() < now.getTime()) {
@@ -70,7 +72,7 @@ export function createProgressRouter({ pool, requireAuth }) {
         missedCount,
         points: completed.length * POINTS_PER_ACTIVITY,
         streak: calculateStreak(activeDays, now),
-        proofCount: Number(proofsResult.rows[0]?.proof_count ?? 0),
+        proofCount: Number(proofCount?.proof_count ?? 0),
         weeklyCounts,
       },
     });

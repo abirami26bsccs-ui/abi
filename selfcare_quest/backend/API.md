@@ -9,14 +9,34 @@ Base URL: `http://localhost:3000/api/v1`
 | `NODE_ENV` | No | `development` | `development`, `test`, or `production` |
 | `PORT` | No | `3000` | TCP port (`1`–`65535`) |
 | `LOG_LEVEL` | No | `info` (`silent` in `test`) | `debug`, `info`, `warn`, `error`, or `silent` |
-| `DATABASE_URL` | Yes | — | PostgreSQL connection string |
+| `SQLITE_DB_PATH` | No | `../database/sqlite/selfcare_quest.db` | SQLite file path; `:memory:` is supported for tests |
 | `CORS_ORIGINS` | No | empty | Comma-separated exact allowed browser origins |
 | `SESSION_TTL_DAYS` | No | `30` | Legacy alias for `REFRESH_TOKEN_TTL_DAYS` |
 | `ACCESS_TOKEN_TTL_MINUTES` | No | `15` | Access token lifetime (`1`–`1440` min) |
 | `REFRESH_TOKEN_TTL_DAYS` | No | `30` | Refresh token lifetime (`1`–`365` days) |
 | `RESET_TOKEN_TTL_MINUTES` | No | `30` | Password reset token lifetime (`5`–`180` min) |
-| `MIGRATIONS_DIR` | No | `../database/migrations` | Override SQL migrations directory |
+| `MIGRATIONS_DIR` | No | `../database/sqlite/migrations` | Override SQLite migrations directory |
 | `PROOF_STORAGE_DIR` | No | `./storage/proofs` | Directory for uploaded proof images |
+| `SMTP_HOST` | Production | — | SMTP server hostname for password reset delivery |
+| `SMTP_PORT` | No | `587` | SMTP server port (`1`–`65535`) |
+| `SMTP_SECURE` | No | `false` | Use implicit TLS when `true` (typically port 465) |
+| `SMTP_USER` / `SMTP_PASSWORD` | No | — | Optional SMTP credentials; must be set together |
+| `SMTP_FROM` | Production | — | Sender address used for password reset emails |
+
+The API uses Node's built-in `node:sqlite` (Node.js 22.5 or newer). Startup
+applies checksummed, forward-only SQLite migrations before opening the HTTP
+listener. SQLite foreign keys, WAL mode (for file-backed databases), and a
+5-second busy timeout are enabled by the database initializer.
+
+Password reset delivery is injected into the auth module. The server uses the
+SMTP settings above in production; `SMTP_HOST` and `SMTP_FROM` are required
+there. In development/test, SMTP is optional: without an injected sender or
+SMTP settings, the endpoint still returns the same generic `202` response,
+does not create a reset token, and logs only that delivery is unavailable.
+Test applications should inject `sendPasswordResetEmail` into `createApp` to
+capture reset messages. Delivery failures invalidate the generated token and
+return the same generic response. Reset tokens are never included in API
+responses or application logs.
 
 ## Standard Formats
 
@@ -74,7 +94,7 @@ Health endpoints return `{ "status": "ok" }` directly. `DELETE` and `/auth/logou
 - `POST /api/v1/auth/register` (Public, `201`)
   - Body: `{ "displayName": "Asha", "email": "user@example.com", "password": "Password1" }`
   - Rules: `displayName` 2–80 chars (also accepts `name`), valid case-insensitive unique email, password 8–128 chars with at least one letter and one number. Returns `409 EMAIL_EXISTS` on duplicate account (including concurrent unique-constraint races).
-  - Passwords are hashed server-side with versioned `scrypt` (`scrypt$16384$8$1$<salt>$<hash>`) and verified using `crypto.timingSafeEqual`. Only SHA-256 hashes of opaque session tokens are stored in `sessions`.
+  - Passwords are hashed server-side with versioned `scrypt` (`scrypt$16384$8$1$<salt>$<hash>`) and verified using `crypto.timingSafeEqual`. Only SHA-256 hashes of opaque access and refresh tokens are stored in SQLite `sessions` and `refresh_tokens`.
   - Response: `{ "data": { "token": "...", "tokenType": "Bearer", "expiresAt": "...", "refreshToken": "...", "refreshExpiresAt": "...", "user": { "id", "email", "displayName", "soundsEnabled", "createdAt" } } }`
 - `POST /api/v1/auth/login` (Public, `200`)
   - Body: `{ "email": "user@example.com", "password": "Password1" }`
@@ -84,7 +104,7 @@ Health endpoints return `{ "status": "ok" }` directly. `DELETE` and `/auth/logou
   - Rotates both access and refresh tokens atomically; reusing a rotated token returns `401`.
 - `POST /api/v1/auth/forgot-password` (Public, `202`)
   - Body: `{ "email": "user@example.com" }`
-  - Always returns the same generic message to prevent account enumeration; never returns the reset token in the response body.
+  - Always returns the same generic message to prevent account enumeration; sends a single-use token through the configured mail sender and never returns or logs the token.
 - `POST /api/v1/auth/reset-password` (Public, `200`)
   - Body: `{ "token": "...", "password": "NewPassword2" }`
   - Single-use expiring token (`400 INVALID_RESET_TOKEN` otherwise). Hashes the new password and revokes **all** existing sessions for the account.
@@ -112,13 +132,16 @@ Health endpoints return `{ "status": "ok" }` directly. `DELETE` and `/auth/logou
 - `DELETE /api/v1/habits/:id` (`204`)
 
 ### Quests (Public)
-- `GET /api/v1/quests` (`200`) — `{ "data": [{ "id", "title", "description", "createdAt" }] }`
+- `GET /api/v1/quests` (`200`) — `{ "data": [{ "id", "title", "description", "createdAt" }] }`; returns an empty list until achievement/quest definitions exist (no sample definitions are seeded).
 
 ### Proofs (Auth)
 - `GET /api/v1/proofs` (`200`) — `{ "data": [{ "id", "title", "mimeType", "sizeBytes", "imageUrl", "createdAt" }] }`
 - `POST /api/v1/proofs` (`201`) — `{ "title": "Evening walk", "extension": "png", "contentBase64": "..." }` (max `5 MB` decoded)
 - `GET /api/v1/proofs/:id/image` (`200`) — Raw binary image with `Content-Type`
 - `DELETE /api/v1/proofs/:id` (`204`)
+
+Proof metadata and ownership are persisted in SQLite; image bytes are stored
+under `PROOF_STORAGE_DIR`.
 
 ### Progress (Auth)
 - `GET /api/v1/progress` (`200`)

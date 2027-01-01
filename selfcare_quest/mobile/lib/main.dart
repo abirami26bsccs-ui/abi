@@ -14,7 +14,7 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final sessionExpired = ValueNotifier<int>(0);
   final sessionStore = SessionStore(
-    storage: const MethodChannelSecureSessionStorage(),
+    storage: const FlutterSecureSessionStorage(),
   );
   final apiClient = ApiClient(
     baseUrl: AppConfig.apiBaseUrl,
